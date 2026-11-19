@@ -32,7 +32,7 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
         const std::vector<grammar::Instruction>& instructions =
             collector->getInstructions();
 
-        bool entered_block = false;
+        bool entered_nested = false;
 
         for (; i < instructions.size(); i++) {
             if (instructions.size() - i >= 4) {
@@ -66,12 +66,16 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
 
             const auto& inst = instructions[i];
 
-            if (inst->is<grammar::Block>()) {
+            if (isNested(inst)) {
                 i++;
-                collectors.emplace_back(
-                    Block::collect(inst->as<grammar::Block>(), targets, arena),
-                    0);
-                entered_block = true;
+
+                auto new_collectors = createCollectors(inst, targets, arena);
+
+                collectors.emplace_back(std::move(new_collectors[0]), 0);
+                if (new_collectors[1])
+                    collectors.emplace_back(std::move(new_collectors[1]), 0);
+
+                entered_nested = true;
                 break;
             }
 
@@ -79,7 +83,7 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
             collector->add(next);
         }
 
-        if (entered_block)
+        if (entered_nested)
             continue;
 
         Operation result = std::get<0>(collectors.back())->finish();
@@ -88,7 +92,32 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
         if (collectors.size() == 0)
             return result;
 
-        std::get<0>(collectors.back())->add(result);
+        if (result)
+            std::get<0>(collectors.back())->add(result);
+    }
+}
+
+bool OperationBase::isNested(const grammar::Instruction& inst) {
+    return inst->is<grammar::Block>() || inst->is<grammar::Loop>() ||
+           inst->is<grammar::IfElse>();
+}
+
+std::array<OperationBase::Collector, 2> OperationBase::createCollectors(
+    const grammar::Instruction& inst, Operations& targets,
+    std::pmr::polymorphic_allocator<std::byte>& arena) {
+    if (inst->is<grammar::Block>()) {
+        return {Block::collect(inst->as<grammar::Block>(), targets, arena)};
+    } else if (inst->is<grammar::Loop>()) {
+        return {Loop::collect(inst->as<grammar::Loop>(), targets, arena)};
+    } else if (inst->is<grammar::IfElse>()) {
+        const grammar::IfElse& if_else = inst->as<grammar::IfElse>();
+
+        if (if_else.hasElseExpression())
+            return IfElse::collect(if_else, targets, arena);
+        else
+            return {IfThen::collect(if_else, targets, arena)};
+    } else {
+        assert(false && "Unknown instruction type");
     }
 }
 
@@ -105,25 +134,6 @@ OperationBase::do_create(const grammar::Instruction& inst,
         return arena_new<Unreachable>(arena, inst->as<grammar::Unreachable>());
     case grammar::Nop::OPCODE:
         return arena_new<Nop>(arena, inst->as<grammar::Nop>());
-    /* case grammar::Block::OPCODE:
-        return arena_new<Block>(arena, inst->as<grammar::Block>(),
-                                            func_types, targets, arena); */
-    case grammar::Loop::OPCODE:
-        return arena_new<Loop>(arena, inst->as<grammar::Loop>(), func_types,
-                               targets, arena);
-        break;
-    case grammar::IfElse::OPCODE: {
-        grammar::IfElse if_else_inst = inst->as<grammar::IfElse>();
-
-        if (if_else_inst.hasElseExpression())
-            return arena_new<IfElse>(arena, if_else_inst, func_types, targets,
-                                     arena);
-        else
-            return arena_new<IfThen>(arena, if_else_inst, func_types, targets,
-                                     arena);
-
-        break;
-    }
     case grammar::Branch::OPCODE:
         return arena_new<Branch>(arena, inst->as<grammar::Branch>(), targets);
         break;

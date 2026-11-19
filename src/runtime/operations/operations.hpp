@@ -135,6 +135,12 @@ protected:
     uint32_t addr_ = UINT32_MAX;
 
 private:
+    static bool isNested(const grammar::Instruction& inst);
+
+    static std::array<OperationBase::Collector, 2>
+    createCollectors(const grammar::Instruction& inst, Operations& targets,
+                     std::pmr::polymorphic_allocator<std::byte>& arena);
+
     static Operation
     do_create(const grammar::Instruction& inst,
               const std::vector<FunctionType>& func_types, Operations& targets,

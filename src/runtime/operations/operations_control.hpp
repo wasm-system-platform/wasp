@@ -33,14 +33,14 @@ public:
 
 class Block : public TaggedOperation<Block> {
 public:
-    Continuation action(Instance& instance) override;
-
     static OperationBase::Collector
     collect(const grammar::Block& inst, Operations& targets,
             std::pmr::polymorphic_allocator<std::byte>& arena);
 
+    Continuation action(Instance& instance) override;
+
 protected:
-    Block() {}
+    Block() = default;
 
 private:
     class Collector : public CollectorBase {
@@ -61,42 +61,101 @@ private:
 
 class Loop : public TaggedOperation<Loop> {
 public:
-    Loop(const grammar::Loop& loop, const std::vector<FunctionType>& func_types,
-         Operations& targets,
-         std::pmr::polymorphic_allocator<std::byte>& arena);
+    static OperationBase::Collector
+    collect(const grammar::Loop& inst, Operations& targets,
+            std::pmr::polymorphic_allocator<std::byte>& arena);
 
     Continuation action(Instance& instance) override;
 
+protected:
+    Loop() = default;
+
 private:
+    class Collector : public CollectorBase {
+    public:
+        Collector(const std::vector<grammar::Instruction>& instructions,
+                  Operation loop, Operations& targets)
+            : CollectorBase(instructions), loop_(loop), targets_(targets) {}
+
+        Operation finish() override;
+
+    private:
+        Operation loop_;
+        Operations& targets_;
+    };
+
     Operation body_;
 };
 
 class IfThen : public TaggedOperation<IfThen> {
 public:
+    static OperationBase::Collector
+    collect(const grammar::IfElse& inst, Operations& targets,
+            std::pmr::polymorphic_allocator<std::byte>& arena);
+
     static Continuation impl(IfThen& if_then, Instance& instance,
                              Operation next, Value cond);
-
-    IfThen(const grammar::IfElse& if_else,
-           const std::vector<FunctionType>& func_types, Operations& targets,
-           std::pmr::polymorphic_allocator<std::byte>& arena);
 
     Continuation action(Instance& instance) override;
 
 protected:
+    IfThen() = default;
+
+private:
+    class Collector : public CollectorBase {
+    public:
+        Collector(const std::vector<grammar::Instruction>& instructions,
+                  Operation if_then, Operations& targets)
+            : CollectorBase(instructions), if_then_(if_then),
+              targets_(targets) {}
+
+        Operation finish() override;
+
+    private:
+        Operation if_then_;
+        Operations& targets_;
+    };
+
     Operation then_;
 };
 
 class IfElse : public TaggedOperation<IfElse> {
 public:
-    static Continuation impl(IfElse& if_else, Instance& instance, Value cond);
+    static std::array<OperationBase::Collector, 2>
+    collect(const grammar::IfElse& inst, Operations& targets,
+            std::pmr::polymorphic_allocator<std::byte>& arena);
 
-    IfElse(const grammar::IfElse& if_else,
-           const std::vector<FunctionType>& func_types, Operations& targets,
-           std::pmr::polymorphic_allocator<std::byte>& arena);
+    static Continuation impl(IfElse& if_else, Instance& instance, Value cond);
 
     Continuation action(Instance& instance) override;
 
 private:
+    class ThenCollector : public CollectorBase {
+    public:
+        ThenCollector(const std::vector<grammar::Instruction>& instructions,
+                      Operation if_else, Operations& targets)
+            : CollectorBase(instructions), if_else_(if_else),
+              targets_(targets) {}
+
+        Operation finish() override;
+
+    private:
+        Operation if_else_;
+        Operations& targets_;
+    };
+
+    class ElseCollector : public CollectorBase {
+    public:
+        ElseCollector(const std::vector<grammar::Instruction>& instructions,
+                      Operation if_else)
+            : CollectorBase(instructions), if_else_(if_else) {}
+
+        Operation finish() override;
+
+    private:
+        Operation if_else_;
+    };
+
     Operation then_;
     Operation else_;
 };

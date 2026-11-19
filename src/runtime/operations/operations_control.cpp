@@ -27,9 +27,9 @@ Block::collect(const grammar::Block& inst, Operations& targets,
     public:
         Builder() {}
     };
-
     auto block = arena_new<Builder>(arena);
     block->next_ = arena_new<Nop>(arena, block->addr_);
+
     targets.insert(targets.begin(), block->next_);
 
     return std::make_unique<Collector>(inst.getInstruction(), block, targets);
@@ -42,50 +42,58 @@ Operation Block::Collector::finish() {
     return block_;
 }
 
-Loop::Loop(const grammar::Loop& loop,
-           const std::vector<FunctionType>& func_types, Operations& targets,
-           std::pmr::polymorphic_allocator<std::byte>& arena)
-    : TaggedOperation<Loop>(loop.getAddress()) {
-    next_ = arena_new<Nop>(arena, addr_);
+OperationBase::Collector
+Loop::collect(const grammar::Loop& inst, Operations& targets,
+              std::pmr::polymorphic_allocator<std::byte>& arena) {
+    class Builder : public Loop {
+    public:
+        Builder() {}
+    };
+    auto loop = arena_new<Builder>(arena);
+    loop->next_ = arena_new<Nop>(arena, loop->addr_);
 
-    Operation start = arena_new<Nop>(arena, addr_);
+    Operation start = arena_new<Nop>(arena, loop->addr_);
     targets.insert(targets.begin(), start);
 
-    const std::vector<grammar::Instruction>& instructions =
-        loop.getInstruction();
+    auto collector =
+        std::make_unique<Collector>(inst.getInstruction(), loop, targets);
+    collector->add(start);
 
-    CollectorBase collector({});
-    collector.add(start);
-    collector.add(
-        OperationBase::create(instructions, func_types, targets, arena));
-    collector.add(next_);
-    body_ = collector.finish();
+    return collector;
+}
 
-    targets.erase(targets.begin());
+Operation Loop::Collector::finish() {
+    add(loop_->as<Loop>().next_);
+    loop_->as<Loop>().body_ = do_finish();
+    targets_.erase(targets_.begin());
+    return loop_;
 }
 
 Continuation Loop::action(Instance& instance) {
     return body_->action(instance);
 }
 
-IfThen::IfThen(const grammar::IfElse& if_else,
-               const std::vector<FunctionType>& func_types, Operations& targets,
-               std::pmr::polymorphic_allocator<std::byte>& arena)
-    : TaggedOperation<IfThen>(if_else.getAddress()) {
-    next_ = arena_new<Nop>(arena, addr_);
+OperationBase::Collector
+IfThen::collect(const grammar::IfElse& inst, Operations& targets,
+                std::pmr::polymorphic_allocator<std::byte>& arena) {
+    class Builder : public IfThen {
+    public:
+        Builder() {}
+    };
+    auto if_then = arena_new<Builder>(arena);
+    if_then->next_ = arena_new<Nop>(arena, if_then->addr_);
 
-    targets.insert(targets.begin(), next_);
+    targets.insert(targets.begin(), if_then->next_);
 
-    const std::vector<grammar::Instruction>& instructions =
-        if_else.getThenExpr().getInstructions();
+    return std::make_unique<Collector>(inst.getThenExpr().getInstructions(),
+                                       if_then, targets);
+}
 
-    CollectorBase collector({});
-    collector.add(
-        OperationBase::create(instructions, func_types, targets, arena));
-    collector.add(next_);
-    then_ = collector.finish();
-
-    targets.erase(targets.begin());
+Operation IfThen::Collector::finish() {
+    add(if_then_->as<IfThen>().next_);
+    if_then_->as<IfThen>().then_ = do_finish();
+    targets_.erase(targets_.begin());
+    return if_then_;
 }
 
 Continuation IfThen::action(Instance& instance) {
@@ -93,26 +101,35 @@ Continuation IfThen::action(Instance& instance) {
     return impl(*this, instance, next_, cond);
 }
 
-IfElse::IfElse(const grammar::IfElse& if_else,
-               const std::vector<FunctionType>& func_types, Operations& targets,
-               std::pmr::polymorphic_allocator<std::byte>& arena)
-    : TaggedOperation<IfElse>(if_else.getAddress()) {
-    next_ = arena_new<Nop>(arena, addr_);
+std::array<OperationBase::Collector, 2>
+IfElse::collect(const grammar::IfElse& inst, Operations& targets,
+                std::pmr::polymorphic_allocator<std::byte>& arena) {
+    class Builder : public IfElse {
+    public:
+        Builder() {}
+    };
+    auto if_else = arena_new<Builder>(arena);
+    if_else->next_ = arena_new<Nop>(arena, if_else->addr_);
 
-    targets.insert(targets.begin(), next_);
+    targets.insert(targets.begin(), if_else->next_);
 
-    CollectorBase collector({});
-    collector.add(OperationBase::create(if_else.getThenExpr().getInstructions(),
-                                        func_types, targets, arena));
-    collector.add(next_);
-    then_ = collector.finish();
+    return {std::make_unique<ThenCollector>(
+                inst.getThenExpr().getInstructions(), if_else, targets),
+            std::make_unique<ElseCollector>(
+                inst.getElseExpr().getInstructions(), if_else)};
+}
 
-    collector.add(OperationBase::create(if_else.getElseExpr().getInstructions(),
-                                        func_types, targets, arena));
-    collector.add(next_);
-    else_ = collector.finish();
+Operation IfElse::ThenCollector::finish() {
+    add(if_else_->as<IfElse>().next_);
+    if_else_->as<IfElse>().then_ = do_finish();
+    targets_.erase(targets_.begin());
+    return if_else_;
+}
 
-    targets.erase(targets.begin());
+Operation IfElse::ElseCollector::finish() {
+    add(if_else_->as<IfElse>().next_);
+    if_else_->as<IfElse>().else_ = do_finish();
+    return nullptr;
 }
 
 Continuation IfElse::action(Instance& instance) {
