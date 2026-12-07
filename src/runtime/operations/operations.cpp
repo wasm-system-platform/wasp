@@ -1462,6 +1462,32 @@ Continuation I32Store::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32Store::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    const int32_t value = stack_pointer[-1].i32;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, value))
+            return {
+                trap(instance, "i32.store out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i32.store virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i32.store {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
+}
+
 I64Store::I64Store(const grammar::I64Store& i64_store)
     : offset_(i64_store.getMemArg().getOffset()),
       align_(i64_store.getMemArg().getAlign()) {}
