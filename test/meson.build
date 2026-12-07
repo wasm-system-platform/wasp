@@ -31,6 +31,7 @@ test_programs = {
   'remainder_unsigned': 'programs/remainder_unsigned.c',
   'equal': 'programs/equal.c',
   'not_equal': 'programs/not_equal.c',
+  'memory_fill': 'programs/memory_fill.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
