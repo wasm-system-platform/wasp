@@ -84,12 +84,25 @@ public:
 
     static OutType impl(LocalTee& local_tee, Instance& instance, Value in);
 
-    LocalTee(const grammar::LocalTee& local_tee)
+    LocalTee(const grammar::LocalTee& local_tee, size_t num_locals,
+             size_t stack_height)
         : GenericOperation<LocalTee>(local_tee.getAddress()),
-          local_idx_(local_tee.getIndex()) {};
+          local_idx_(local_tee.getIndex()),
+          local_offset_(static_cast<int32_t>(local_tee.getIndex()) -
+                        (static_cast<int32_t>(num_locals) +
+                         static_cast<int32_t>(stack_height))) {};
+
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return 0;
+    }
 
 private:
     uint32_t local_idx_;
+    int32_t local_offset_;
 };
 
 class GlobalGet : public TaggedOperation<GlobalGet> {

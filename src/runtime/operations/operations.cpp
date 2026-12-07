@@ -199,7 +199,8 @@ Operation OperationBase::create(const grammar::Instruction& inst,
                                    num_locals, stack_height);
         break;
     case grammar::LocalTee::OPCODE:
-        return arena_new<LocalTee>(arena, inst->as<grammar::LocalTee>());
+        return arena_new<LocalTee>(arena, inst->as<grammar::LocalTee>(),
+                                   num_locals, stack_height);
         break;
     case grammar::GlobalGet::OPCODE:
         return arena_new<GlobalGet>(arena, inst->as<grammar::GlobalGet>());
