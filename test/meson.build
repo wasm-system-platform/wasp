@@ -122,6 +122,7 @@ test_programs = {
   'i64_remainder_signed': 'programs/i64_remainder_signed.c',
   'i32_clz': 'programs/i32_clz.c',
   'local_sub_const': 'programs/local_sub_const.c',
+  'local_sub_const_set': 'programs/local_sub_const_set.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
