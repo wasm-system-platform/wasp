@@ -890,6 +890,13 @@ public:
 class I32Extend16Signed : public TaggedOperation<I32Extend16Signed> {
 public:
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return 0;
+    }
 };
 
 class I64Extend8Signed : public TaggedOperation<I64Extend8Signed> {
