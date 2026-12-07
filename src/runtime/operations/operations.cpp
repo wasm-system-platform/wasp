@@ -1042,6 +1042,32 @@ Continuation I32Load::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32Load::action2(Instance& instance, Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    int32_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {
+                trap(instance, "i32.load out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i32.load virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i32.load {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = value;
+    return {next_, stack_pointer};
+}
+
 I64Load::I64Load(const grammar::I64Load& i64_load)
     : offset_(i64_load.getMemArg().getOffset()),
       align_(i64_load.getMemArg().getAlign()) {}
