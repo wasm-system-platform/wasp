@@ -566,23 +566,22 @@ void Kernel::run(operations::OperationBase& entry) {
     getActiveContext().setRunState(Context::RunState::running);
     getActiveContext().getEpilogues().push(nullptr);
 
-    operations::Continuation continuation = entry.action(*this);
-    while (continuation) {
-        // TODO: remove cast
-        continuation = (const_cast<operations::Operation>(continuation))
-                           ->action(*active_instance_);
+    operations::Continuation2 continuation = entry.action2(*this, const_cast<Value*>(getActiveContext().getStack().data()));
+    while (continuation.next) {
+        continuation =
+            continuation.next->action2(*this, continuation.stack_pointer);
 
         // check irq
-        if (!continuation && controller_->getInterruptsEnabled())
-            continuation =
+        if (!continuation.next && controller_->getInterruptsEnabled())
+            continuation.next =
                 controller_->next(active_instance_->getActiveContext());
 
         /* Handle host events. */
         arch.tick();
 
         // check for epilogues
-        if (!continuation)
-            continuation =
+        if (!continuation.next)
+            continuation.next =
                 active_instance_->getActiveContext().getEpilogues().pop();
     }
 

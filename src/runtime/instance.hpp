@@ -78,7 +78,6 @@ private:
 
     GlobalState global_state_;
     Context* active_context_ = nullptr;
-    bool used_action2_ = false;
 
     friend class Process;
 };

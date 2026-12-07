@@ -245,7 +245,10 @@ Operation CollectorBase::do_finish() {
         operations_[i]->setNext(operations_[i + 1]);
     }
 
-    Operation start = operations_.empty() ? nullptr : operations_[0];
+    if (operations_.empty())
+        return nullptr;
+
+    Operation start = operations_[0];
     operations_.clear();
 
     /* Dont start with no ops */
