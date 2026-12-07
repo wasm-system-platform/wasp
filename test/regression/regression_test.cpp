@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+#include <iostream>
 #include <iterator>
 #include <memory>
 #include <string>
@@ -36,6 +38,22 @@ INSTANTIATE_TEST_SUITE_P(CPrograms, ProgramRegressionTest,
                          [](const ::testing::TestParamInfo<ProgramSpec>& info) {
                              return std::string(info.param.name);
                          });
+
+TEST(ProgramTraps, UnreachableTerminatesExecution) {
+    const ProgramSpec spec{"unreachable", "unreachable.wasm", nullptr};
+
+    EXPECT_EXIT(
+        {
+            std::string error;
+            std::unique_ptr<Program> program = Program::load(spec, error);
+            if (!program) {
+                std::cerr << error << std::endl;
+                std::exit(2);
+            }
+            program->runWasm();
+        },
+        ::testing::ExitedWithCode(1), "");
+}
 
 } // namespace
 } // namespace wasptest

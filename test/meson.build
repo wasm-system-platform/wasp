@@ -33,9 +33,25 @@ test_programs = {
   'not_equal': 'programs/not_equal.c',
 }
 
+# Programs that intentionally trap are not part of the result-comparison
+# registry. Their regression tests run them in a child process instead.
+trap_programs = {
+  'unreachable': 'programs/unreachable.c',
+}
+
 program_declarations = ''
 program_targets = []
 native_programs = []
+
+foreach name, source : trap_programs
+  program_targets += custom_target(
+    name + '_wasm',
+    input: files(source),
+    output: name + '.wasm',
+    command: [wasm_cc, wasm_cflags, '-o', '@OUTPUT@', '@INPUT@'],
+    build_by_default: true,
+  )
+endforeach
 
 foreach name, source : test_programs
   program_targets += custom_target(
