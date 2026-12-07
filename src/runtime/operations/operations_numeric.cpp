@@ -1175,6 +1175,19 @@ Continuation I64Xor::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64Xor::action2(Instance& instance, Value* stack_pointer) const {
+    const int64_t left = stack_pointer[-2].i64;
+    const int64_t right = stack_pointer[-1].i64;
+    const int64_t result = left ^ right;
+
+    TRACE("[{:3}] {}: i64.xor: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), left, right, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I64ShiftLeft::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
