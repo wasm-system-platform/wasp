@@ -17,6 +17,7 @@ wasm_cflags = [
 # without conflicting with each other or with gtest_main.
 test_programs = {
   'ackermann': 'programs/ackermann.c',
+  'smoke': 'programs/smoke.c',
 }
 
 program_declarations = ''
