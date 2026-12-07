@@ -115,6 +115,7 @@ test_programs = {
   'i32_extend8_signed': 'programs/i32_extend8_signed.c',
   'i64_rotate_left': 'programs/i64_rotate_left.c',
   'i32_popcount': 'programs/i32_popcount.c',
+  'local_sub_const_tee_to': 'programs/local_sub_const_tee_to.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
