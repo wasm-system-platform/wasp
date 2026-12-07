@@ -1,10 +1,10 @@
 #include "runtime/function.hpp"
 #include "runtime/instance.hpp"
-#include "runtime/operations/operations.hpp"
+#include "runtime/operations/builder.hpp"
 
 namespace runtime {
 
-Function::Function(Operation entry, size_t num_params,
+Function::Function(operations::Operation entry, size_t num_params,
                    std::vector<Value>&& locals, size_t signature,
                    std::string formatted_type)
     : entry_(entry), num_params_(num_params), locals_(std::move(locals)),
@@ -14,10 +14,12 @@ Function Function::create(const FunctionType& type,
                           const std::vector<FunctionType>& types,
                           const grammar::Function& func,
                           std::pmr::polymorphic_allocator<std::byte>& arena) {
-    Operations targets;
-    Operation body = OperationBase::create(func.getBody().getInstructions(),
-                                           types, targets, arena);
-    size_t num_params = type.getParamTypes().getValueTypes().size();
+    size_t num_params = type.getNumParams();
+
+    operations::Builder builder(func.getBody().getInstructions(), types,
+                                type.getNumResults(),
+                                num_params + func.getNumLocals(), arena);
+    operations::Operation body = builder.build();
 
     std::vector<Value> locals(num_params);
     for (const auto& local : func.getLocals()) {
@@ -200,7 +202,7 @@ bool Function::isCompatible(const FunctionType& other) const {
 Function::Wrapper::Wrapper(std::function<void(Instance& instance)>&& func)
     : func_(std::move(func)) {}
 
-Continuation Function::Wrapper::action(Instance& instance) {
+operations::Continuation Function::Wrapper::action(Instance& instance) {
     func_(instance);
     return nullptr;
 }

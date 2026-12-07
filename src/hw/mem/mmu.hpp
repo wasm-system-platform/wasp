@@ -251,8 +251,8 @@ public:
 
     // Errno checkAccess(uint32_t virt_addr, AccessType access_type);
 
-    runtime::Continuation fault(runtime::Instance& instance, uint32_t addr,
-                                bool is_write);
+    runtime::operations::Continuation fault(runtime::Instance& instance,
+                                            uint32_t addr, bool is_write);
 
 private:
     hw::mem::Memory& memory_;

@@ -2,7 +2,7 @@
 
 #include "runtime/operations/operations.hpp"
 
-namespace runtime {
+namespace runtime::operations {
 
 class I32Const : public GenericOperation<I32Const> {
 public:
@@ -13,12 +13,20 @@ public:
 
     I32Const(const grammar::I32Const& i32_const)
         : GenericOperation<I32Const>(i32_const.getAddress()),
-          i_(i32_const.getVal()) {}
+          value_(i32_const.getVal()) {}
 
     Expected<Continuation> eval(Context& context) const override;
 
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>&) const override {
+        return 1;
+    }
+
 private:
-    int32_t i_;
+    int32_t value_;
 };
 
 template <int32_t N>
@@ -33,6 +41,14 @@ public:
     static OutType impl(I32ConstFixed&, Instance&) { return N; }
 
     Expected<Continuation> eval(Context& context) const override;
+
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return 1;
+    }
 };
 
 class I64Const : public OperationBase {
@@ -262,6 +278,14 @@ public:
 
     I32Add(const grammar::I32Add& i32_add)
         : GenericOperation<I32Add>(i32_add.getAddress()) {}
+
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return -1;
+    }
 };
 
 class I32Sub : public GenericOperation<I32Sub> {
@@ -668,4 +692,4 @@ public:
               i64_trunc_sat_f64_s.getAddress()) {}
 };
 
-} // namespace runtime
+} // namespace runtime::operations

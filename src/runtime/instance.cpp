@@ -68,7 +68,7 @@ Expected<int32_t> Instance::callRet(const std::string& name, int32_t a,
     if (!result)
         return Unexpected(PROPAGATE(result));
 
-    return active_context_->pop().i32;
+    return active_context_->getStack().data()->i32;
 }
 
 Expected<std::shared_ptr<Instance::Exports>>
@@ -146,33 +146,35 @@ Expected<void> Instance::call(const std::string& name,
 }
 
 void Instance::invoke(uint32_t func_idx) {
-    Call call(func_idx, UINT32_MAX);
+    operations::Call call(func_idx, UINT32_MAX);
     run(call);
 }
 
 void Instance::invokeIndirect(uint32_t element_idx, size_t signature) {
     active_context_->pushI32(static_cast<int32_t>(element_idx));
-    CallIndirect call_indirect(signature);
+    operations::CallIndirect call_indirect(signature);
     run(call_indirect);
 }
 
-void Instance::run(OperationBase& entry) {
+void Instance::run(operations::OperationBase& entry) {
     assert(active_context_);
     Context::RunState state = active_context_->getRunState();
 
     assert(state == Context::RunState::rdy);
     active_context_->setRunState(Context::RunState::running);
-
     active_context_->getEpilogues().push(nullptr);
 
-    Continuation continuation = entry.action(*this);
-    while (continuation) {
+    // Continuation continuation = entry.action(*this);
+    operations::Continuation2 continuation = entry.action2(
+        *this, const_cast<Value*>(active_context_->getStack().data()));
+    while (continuation.next) {
         // TODO: remove casts
-        continuation = (const_cast<Operation>(continuation))->action(*this);
+        continuation =
+            continuation.next->action2(*this, continuation.stack_pointer);
 
         // check for epilogues
-        if (!continuation)
-            continuation = active_context_->getEpilogues().pop();
+        if (!continuation.next)
+            continuation.next = active_context_->getEpilogues().pop();
     }
 
     assert(active_context_->getEpilogues().size() == 0);

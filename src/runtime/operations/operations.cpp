@@ -7,25 +7,32 @@
 #include "runtime/operations/operations_complex.hpp"
 #include "runtime/operations/operations_complex_impl.hpp"
 #include "runtime/operations/operations_control.hpp"
+#include "runtime/operations/operations_control_impl.hpp"
 #include "runtime/operations/operations_numeric.hpp"
 #include "runtime/operations/operations_numeric_impl.hpp"
 #include "runtime/operations/operations_variable.hpp"
 #include "runtime/operations/operations_variable_impl.hpp"
 #include "runtime/operations/triplets.hpp"
-#include "runtime/optimization.hpp"
 #include "runtime/vm.hpp"
 
-namespace runtime {
+#include "runtime/operations/builder.hpp"
+
+namespace runtime::operations {
 
 using hw::mem::VIRT_MEMORY;
 
+/*
 Operation
 OperationBase::create(const std::vector<grammar::Instruction>& instructions,
                       const std::vector<FunctionType>& func_types,
-                      Operations& targets,
+                      std::ptrdiff_t expected_arity, std::size_t num_locals,
                       std::pmr::polymorphic_allocator<std::byte>& arena) {
     std::vector<std::tuple<Collector, size_t>> collectors;
-    collectors.emplace_back(std::make_unique<CollectorBase>(instructions), 0);
+    collectors.emplace_back(std::make_unique<CollectorBase>(
+                                instructions, func_types, 0, expected_arity),
+                            0);
+
+    Operations targets;
 
     while (true) {
         auto& [collector, i] = collectors.back();
@@ -36,14 +43,14 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
 
         for (; i < instructions.size(); i++) {
             if (instructions.size() - i >= 4) {
-                const std::array<grammar::Instruction, 4> inst4 = {
+                const std::array<grammar::Instruction, 4> vec = {
                     instructions[i],
                     instructions[i + 1],
                     instructions[i + 2],
                     instructions[i + 3],
                 };
 
-                Operation next = do_create4(inst4, func_types, targets, arena);
+                Operation next = do_create4(vec, func_types, targets, arena);
                 if (next) {
                     collector->add(next);
                     i += 3;
@@ -69,7 +76,9 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
             if (isNested(inst)) {
                 i++;
 
-                auto new_collectors = createCollectors(inst, targets, arena);
+                auto new_collectors =
+                    createCollectors(inst, collector->getStackHeight(),
+                                     func_types, targets, arena);
 
                 collectors.emplace_back(std::move(new_collectors[0]), 0);
                 if (new_collectors[1])
@@ -79,7 +88,8 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
                 break;
             }
 
-            Operation next = do_create(inst, func_types, targets, arena);
+            Operation next = do_create(inst, func_types, targets, num_locals,
+                                       collector->getStackHeight(), arena);
             collector->add(next);
         }
 
@@ -95,37 +105,55 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
         if (result)
             std::get<0>(collectors.back())->add(result);
     }
-}
+} */
 
 bool OperationBase::isNested(const grammar::Instruction& inst) {
     return inst->is<grammar::Block>() || inst->is<grammar::Loop>() ||
            inst->is<grammar::IfElse>();
 }
 
+/*
 std::array<OperationBase::Collector, 2> OperationBase::createCollectors(
-    const grammar::Instruction& inst, Operations& targets,
+    const grammar::Instruction& inst, size_t stack_height,
+    const std::vector<FunctionType>& func_types, Operations& targets,
     std::pmr::polymorphic_allocator<std::byte>& arena) {
     if (inst->is<grammar::Block>()) {
-        return {Block::collect(inst->as<grammar::Block>(), targets, arena)};
+        return {Block::collect(inst->as<grammar::Block>(), stack_height,
+                               func_types, targets, arena)};
     } else if (inst->is<grammar::Loop>()) {
-        return {Loop::collect(inst->as<grammar::Loop>(), targets, arena)};
+        return {Loop::collect(inst->as<grammar::Loop>(), stack_height,
+                              func_types, targets, arena)};
     } else if (inst->is<grammar::IfElse>()) {
         const grammar::IfElse& if_else = inst->as<grammar::IfElse>();
 
-        if (if_else.hasElseExpression())
-            return IfElse::collect(if_else, targets, arena);
-        else
-            return {IfThen::collect(if_else, targets, arena)};
+        if (if_else.hasElseExpression()) {
+            if (if_else.hasResult())
+                return IfElse<true>::collect(if_else, stack_height, func_types,
+                                             targets, arena);
+            else
+                return IfElse<false>::collect(if_else, stack_height, func_types,
+                                              targets, arena);
+        } else {
+            if (if_else.hasResult())
+                return {IfThen<true>::collect(if_else, stack_height, func_types,
+                                              targets, arena)};
+            else
+                return {IfThen<false>::collect(if_else, stack_height,
+                                               func_types, targets, arena)};
+        }
     } else {
         assert(false && "Unknown instruction type");
     }
-}
+} */
 
-Operation
-OperationBase::do_create(const grammar::Instruction& inst,
-                         const std::vector<FunctionType>& func_types,
-                         Operations& targets,
-                         std::pmr::polymorphic_allocator<std::byte>& arena) {
+Operation OperationBase::create(const grammar::Instruction& inst,
+                                size_t stack_height, Builder& builder) {
+    const std::vector<FunctionType>& func_types = builder.getFuncTypes();
+    size_t num_locals = builder.getNumLocals();
+    std::pmr::polymorphic_allocator<std::byte>& arena = builder.getArena();
+
+    std::vector<Operation> targets = builder.getTargets();
+
     uint8_t opcode = inst->getOpcode();
 
     switch (opcode) {
@@ -163,23 +191,12 @@ OperationBase::do_create(const grammar::Instruction& inst,
         return arena_new<Select>(arena);
         break;
     // Variable Instruction
-    case grammar::LocalGet::OPCODE: {
-        auto local_get = inst->as<grammar::LocalGet>();
-        switch (local_get.getIndex()) {
-        case 0:
-            return arena_new<LocalGetConst<0>>(arena, local_get);
-        case 1:
-            return arena_new<LocalGetConst<1>>(arena, local_get);
-        case 2:
-            return arena_new<LocalGetConst<2>>(arena, local_get);
-        case 3:
-            return arena_new<LocalGetConst<3>>(arena, local_get);
-        default:
-            return arena_new<LocalGet>(arena, local_get);
-        }
-    }
+    case grammar::LocalGet::OPCODE:
+        return arena_new<LocalGet>(arena, inst->as<grammar::LocalGet>(),
+                                   num_locals, stack_height);
     case grammar::LocalSet::OPCODE:
-        return arena_new<LocalSet>(arena, inst->as<grammar::LocalSet>());
+        return arena_new<LocalSet>(arena, inst->as<grammar::LocalSet>(),
+                                   num_locals, stack_height);
         break;
     case grammar::LocalTee::OPCODE:
         return arena_new<LocalTee>(arena, inst->as<grammar::LocalTee>());
@@ -664,67 +681,184 @@ OperationBase::do_create(const grammar::Instruction& inst,
 }
 
 Operation
-OperationBase::do_create4(const std::array<grammar::Instruction, 4>& inst4,
-                          const std::vector<FunctionType>& func_types,
-                          Operations& targets,
-                          std::pmr::polymorphic_allocator<std::byte>& arena) {
-    uint32_t combined_opcode =
-        inst4[0]->getOpcode() << 24 | inst4[1]->getOpcode() << 16 |
-        inst4[2]->getOpcode() << 8 | inst4[3]->getOpcode();
+OperationBase::createFromVec3(const std::array<grammar::Instruction, 3>& vec,
+                              size_t stack_height, Builder& builder) {
+    std::pmr::polymorphic_allocator<std::byte>& arena = builder.getArena();
+    Operations& targets = builder.getTargets();
+
+    uint32_t combined_opcode = vec[0]->getOpcode() << 16 |
+                               vec[1]->getOpcode() << 8 | vec[2]->getOpcode();
+
+    switch (combined_opcode) {
+    case I32LocalAddConstPush::OPCODE: {
+        const grammar::I32Const& immediate = vec[1]->as<grammar::I32Const>();
+
+        if (immediate.getVal() == 1)
+            return arena_new<I32LocalIncrementPush>(
+                arena, vec[0]->as<grammar::LocalGet>(), builder.getNumLocals(),
+                stack_height);
+
+        return arena_new<I32LocalAddConstPush>(
+            arena, vec[0]->as<grammar::LocalGet>(), immediate,
+            builder.getNumLocals(), stack_height);
+    }
+    case I32LocalSetConstBranch::OPCODE:
+        return arena_new<I32LocalSetConstBranch>(
+            arena, vec[0]->as<grammar::I32Const>(),
+            vec[1]->as<grammar::LocalSet>(), vec[2]->as<grammar::Branch>(),
+            targets);
+    default:
+        break;
+    }
+
+    return nullptr;
+
+    constexpr size_t TOP_N = 20;
+
+    struct Entry {
+        uint32_t key{};
+        uint64_t count = 0;
+    };
+
+    struct Stats {
+        std::mutex mutex;
+        std::unordered_map<uint32_t, uint64_t> counts;
+        std::array<Entry, TOP_N> top{};
+        size_t topSize = 0;
+        uint64_t total = 0;
+    };
+
+    static Stats stats;
+
+    std::lock_guard lock(stats.mutex);
+
+    ++stats.total;
+    const uint64_t count = ++stats.counts[combined_opcode];
+
+    const auto previous = stats.top;
+    const auto previousSize = stats.topSize;
+
+    auto better = [](const Entry& a, const Entry& b) {
+        if (a.count != b.count)
+            return a.count > b.count;
+        return a.key < b.key;
+    };
+
+    const Entry candidate{combined_opcode, count};
+
+    auto end = stats.top.begin() + stats.topSize;
+
+    auto it = std::find_if(stats.top.begin(), end, [&](const Entry& e) {
+        return e.key == combined_opcode;
+    });
+
+    if (it != end) {
+        it->count = count;
+    } else if (stats.topSize < TOP_N) {
+        stats.top[stats.topSize++] = candidate;
+    } else if (better(candidate, stats.top[TOP_N - 1])) {
+        stats.top[TOP_N - 1] = candidate;
+    }
+
+    std::sort(stats.top.begin(), stats.top.begin() + stats.topSize, better);
+
+    bool changed = previousSize != stats.topSize;
+
+    for (size_t i = 0; i < stats.topSize && !changed; ++i) {
+        if (previous[i].key != stats.top[i].key)
+            changed = true;
+    }
+
+    // Anfangsrauschen unterdrücken
+    if (stats.total < 10'000)
+        return nullptr;
+
+    // Nur bei Änderungen oder alle 100.000 Kombinationen
+    if (!changed && stats.total % 1'000'000 != 0)
+        return nullptr;
+
+    fmt::print(stderr, "\n[Opcode3] Top {} (total: {}, unique: {}):\n", TOP_N,
+               stats.total, stats.counts.size());
+
+    uint64_t topCount = 0;
+
+    for (size_t i = 0; i < stats.topSize; ++i) {
+        const auto& e = stats.top[i];
+        topCount += e.count;
+
+        fmt::print(stderr,
+                   "  #{:2}: [{:02X} {:02X} {:02X}]"
+                   " -> {:>9} ({:6.2f}%)\n",
+                   i + 1, (e.key & 0xff'0000) >> 16, (e.key & 0xff00) >> 8,
+                   e.key & 0xff, e.count, 100.0 * e.count / stats.total);
+    }
+
+    fmt::print(stderr, "  Top {} combined: {:.2f}%\n\n", stats.topSize,
+               100.0 * topCount / stats.total);
+
+    return nullptr;
+}
+
+Operation
+OperationBase::createFromVec4(const std::array<grammar::Instruction, 4>& vec,
+                              size_t stack_height, Builder& builder) {
+    size_t num_locals = builder.getNumLocals();
+    std::pmr::polymorphic_allocator<std::byte>& arena = builder.getArena();
+
+    uint32_t combined_opcode = vec[0]->getOpcode() << 24 |
+                               vec[1]->getOpcode() << 16 |
+                               vec[2]->getOpcode() << 8 | vec[3]->getOpcode();
 
     switch (combined_opcode) {
     case LocalAddConstCall::OPCODE:
         return arena_new<LocalAddConstCall>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(), inst4[3]->as<grammar::Call>());
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::Call>());
     case I32LocalAddConst::OPCODE:
-        if (inst4[0]->as<grammar::LocalGet>().getIndex() ==
-            inst4[3]->as<grammar::LocalSet>().getIndex())
-            return arena_new<I32LocalAddConst>(
-                arena, inst4[0]->as<grammar::LocalGet>(),
-                inst4[1]->as<grammar::I32Const>());
+        if (vec[0]->as<grammar::LocalGet>().getIndex() ==
+            vec[3]->as<grammar::LocalSet>().getIndex())
+            return arena_new<I32LocalAddConst>(arena,
+                                               vec[0]->as<grammar::LocalGet>(),
+                                               vec[1]->as<grammar::I32Const>());
 
         return arena_new<I32LocalAddConstSet>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(),
-            inst4[3]->as<grammar::LocalSet>());
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalSet>());
     case I32LocalAddConstTee::OPCODE:
-        if (inst4[0]->as<grammar::LocalGet>().getIndex() ==
-            inst4[3]->as<grammar::LocalTee>().getIndex())
+        if (vec[0]->as<grammar::LocalGet>().getIndex() ==
+            vec[3]->as<grammar::LocalTee>().getIndex())
             return arena_new<I32LocalAddConstTee>(
-                arena, inst4[0]->as<grammar::LocalGet>(),
-                inst4[1]->as<grammar::I32Const>());
+                arena, vec[0]->as<grammar::LocalGet>(),
+                vec[1]->as<grammar::I32Const>());
 
         return arena_new<I32LocalAddConstTeeTo>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(),
-            inst4[3]->as<grammar::LocalTee>());
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalTee>());
     case LocalSubConstCall::OPCODE:
         return arena_new<LocalSubConstCall>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(), inst4[3]->as<grammar::Call>());
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::Call>(),
+            num_locals, stack_height);
     case I32LocalSubConst::OPCODE:
-        if (inst4[0]->as<grammar::LocalGet>().getIndex() ==
-            inst4[3]->as<grammar::LocalSet>().getIndex())
-            return arena_new<I32LocalSubConst>(
-                arena, inst4[0]->as<grammar::LocalGet>(),
-                inst4[1]->as<grammar::I32Const>());
+        if (vec[0]->as<grammar::LocalGet>().getIndex() ==
+            vec[3]->as<grammar::LocalSet>().getIndex())
+            return arena_new<I32LocalSubConst>(arena,
+                                               vec[0]->as<grammar::LocalGet>(),
+                                               vec[1]->as<grammar::I32Const>());
 
         return arena_new<I32LocalSubConstSet>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(),
-            inst4[3]->as<grammar::LocalSet>());
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalSet>());
     case I32LocalSubConstTee::OPCODE:
-        if (inst4[0]->as<grammar::LocalGet>().getIndex() ==
-            inst4[3]->as<grammar::LocalTee>().getIndex())
+        if (vec[0]->as<grammar::LocalGet>().getIndex() ==
+            vec[3]->as<grammar::LocalTee>().getIndex())
             return arena_new<I32LocalSubConstTee>(
-                arena, inst4[0]->as<grammar::LocalGet>(),
-                inst4[1]->as<grammar::I32Const>());
+                arena, vec[0]->as<grammar::LocalGet>(),
+                vec[1]->as<grammar::I32Const>(), num_locals, stack_height);
 
         return arena_new<I32LocalSubConstTeeTo>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(),
-            inst4[3]->as<grammar::LocalTee>());
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalTee>());
     }
 
     return nullptr;
@@ -816,111 +950,6 @@ OperationBase::do_create4(const std::array<grammar::Instruction, 4>& inst4,
     return nullptr;
 }
 
-Operation
-OperationBase::do_create3(const std::array<grammar::Instruction, 3>& inst3,
-                          const std::vector<FunctionType>& func_types,
-                          Operations& targets,
-                          std::pmr::polymorphic_allocator<std::byte>& arena) {
-    uint32_t combined_opcode = inst3[0]->getOpcode() << 16 |
-                               inst3[1]->getOpcode() << 8 |
-                               inst3[2]->getOpcode();
-
-    /* switch (combined_opcode) {
-        case I32LocalSetConstBranch::OPCODE:
-            return arena_new<I32LocalSetConstBranch>(
-                arena, inst3[0]->as<grammar::I32Const>(),
-                inst3[1]->as<grammar::LocalSet>(),
-    inst3[2]->as<grammar::Branch>(), targets);
-    } */
-
-    return nullptr;
-
-    constexpr size_t TOP_N = 20;
-
-    struct Entry {
-        uint32_t key{};
-        uint64_t count = 0;
-    };
-
-    struct Stats {
-        std::mutex mutex;
-        std::unordered_map<uint32_t, uint64_t> counts;
-        std::array<Entry, TOP_N> top{};
-        size_t topSize = 0;
-        uint64_t total = 0;
-    };
-
-    static Stats stats;
-
-    std::lock_guard lock(stats.mutex);
-
-    ++stats.total;
-    const uint64_t count = ++stats.counts[combined_opcode];
-
-    const auto previous = stats.top;
-    const auto previousSize = stats.topSize;
-
-    auto better = [](const Entry& a, const Entry& b) {
-        if (a.count != b.count)
-            return a.count > b.count;
-        return a.key < b.key;
-    };
-
-    const Entry candidate{combined_opcode, count};
-
-    auto end = stats.top.begin() + stats.topSize;
-
-    auto it = std::find_if(stats.top.begin(), end, [&](const Entry& e) {
-        return e.key == combined_opcode;
-    });
-
-    if (it != end) {
-        it->count = count;
-    } else if (stats.topSize < TOP_N) {
-        stats.top[stats.topSize++] = candidate;
-    } else if (better(candidate, stats.top[TOP_N - 1])) {
-        stats.top[TOP_N - 1] = candidate;
-    }
-
-    std::sort(stats.top.begin(), stats.top.begin() + stats.topSize, better);
-
-    bool changed = previousSize != stats.topSize;
-
-    for (size_t i = 0; i < stats.topSize && !changed; ++i) {
-        if (previous[i].key != stats.top[i].key)
-            changed = true;
-    }
-
-    // Anfangsrauschen unterdrücken
-    if (stats.total < 10'000)
-        return nullptr;
-
-    // Nur bei Änderungen oder alle 100.000 Kombinationen
-    if (!changed && stats.total % 1'000'000 != 0)
-        return nullptr;
-
-    fmt::print(stderr, "\n[Opcode3] Top {} (total: {}, unique: {}):\n", TOP_N,
-               stats.total, stats.counts.size());
-
-    uint64_t topCount = 0;
-
-    for (size_t i = 0; i < stats.topSize; ++i) {
-        const auto& e = stats.top[i];
-        topCount += e.count;
-
-        fmt::print(stderr,
-                   "  #{:2}: [{:02X} {:02X} {:02X}]"
-                   " -> {:>9} ({:6.2f}%)\n",
-                   i + 1, (e.key & 0xff'0000) >> 16, (e.key & 0xff00) >> 8,
-                   e.key & 0xff, e.count, 100.0 * e.count / stats.total);
-    }
-
-    fmt::print(stderr, "  Top {} combined: {:.2f}%\n\n", stats.topSize,
-               100.0 * topCount / stats.total);
-
-    return nullptr;
-}
-
 Continuation OperationBase::trap(Instance& instance, std::string msg,
                                  size_t addr) const {
     std::string fmt_loc =
@@ -941,55 +970,6 @@ Continuation OperationBase::trap(Instance& instance, std::string msg,
 
 std::string OperationBase::getFormattedAddress(Instance& instance) const {
     return instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_);
-}
-
-void OperationBase::CollectorBase::add(Operation next) {
-    std::unordered_set<Operation> visited;
-
-    for (auto it = next; it; it = it->next_) {
-        operations_.push_back(it);
-
-        if (it->is<Branch>() || it->is<I32LocalSetConstBranch>())
-            break;
-
-        if (visited.contains(it)) {
-            for (auto v : visited) {
-                fmt::println("v: {}", v->getName());
-            }
-
-            fmt::println("cycle: {} -> {}", it->getName(),
-                         it->next_->getName());
-            __builtin_trap();
-        }
-        visited.emplace(it);
-
-        /* while (operations_.size() >= 2) {
-            auto& first = operations_[operations_.size() - 2];
-            auto& second = operations_[operations_.size() - 1];
-
-            if (!canMerge(first, second))
-                break;
-
-            Operation merged = merge(first, second);
-
-            operations_.pop_back();
-            operations_.back() = merged;
-        } */
-    }
-}
-
-Operation OperationBase::CollectorBase::do_finish() {
-    for (size_t i = 0; i + 1 < operations_.size(); ++i) {
-        if (operations_[i]->is<Branch>() ||
-            operations_[i]->is<I32LocalSetConstBranch>())
-            continue;
-
-        operations_[i]->next_ = operations_[i + 1];
-    }
-
-    Operation start = operations_.empty() ? nullptr : operations_[0];
-    operations_.clear();
-    return start;
 }
 
 /***************************/
@@ -2170,4 +2150,4 @@ Continuation AtomicCompareExchange::action(Instance& instance) {
     return next_;
 }
 
-} // namespace runtime
+} // namespace runtime::operations

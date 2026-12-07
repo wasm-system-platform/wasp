@@ -3,7 +3,7 @@
 #include "runtime/operations/operations.hpp"
 #include "runtime/operations/operations_control.hpp"
 
-namespace runtime {
+namespace runtime::operations {
 
 class LocalAddConstCall : public TaggedOperation<LocalAddConstCall> {
 public:
@@ -116,18 +116,28 @@ public:
 
     LocalSubConstCall(const grammar::LocalGet& get,
                       const grammar::I32Const& immediate,
-                      const grammar::Call& call)
+                      const grammar::Call& call, size_t num_locals,
+                      size_t stack_height)
         : TaggedOperation<LocalSubConstCall>(get.getAddress()),
-          local_idx_(get.getIndex()), immediate_(immediate.getVal()),
-          func_idx_(call.getFuncIdx()),
+          local_idx_(get.getIndex()),
+          local_offset_(static_cast<int32_t>(get.getIndex()) -
+                        (static_cast<int32_t>(num_locals) +
+                         static_cast<int32_t>(stack_height))),
+          immediate_(immediate.getVal()), func_idx_(call.getFuncIdx()),
           epilogue_(call.getFuncIdx(), call.getAddress()) {
         next_ = &epilogue_;
     }
 
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override;
 
 private:
     uint32_t local_idx_;
+    int32_t local_offset_;
     int32_t immediate_;
     uint32_t func_idx_;
     Call::Epilogue epilogue_;
@@ -182,14 +192,28 @@ public:
     static constexpr uint32_t OPCODE = 0x20'41'6B'22;
 
     explicit I32LocalSubConstTee(const grammar::LocalGet& get,
-                                 const grammar::I32Const& immediate)
+                                 const grammar::I32Const& immediate,
+                                 size_t num_locals, size_t stack_height)
         : GenericOperation<I32LocalSubConstTee>(get.getAddress()),
-          idx_(get.getIndex()), immediate_(immediate.getVal()) {}
+          idx_(get.getIndex()), offset_(static_cast<int32_t>(get.getIndex()) -
+                                        (static_cast<int32_t>(num_locals) +
+                                         static_cast<int32_t>(stack_height))),
+          immediate_(immediate.getVal()) {}
 
     static OutType impl(I32LocalSubConstTee& self, Instance& instance);
 
+    Continuation action(Instance& instance) override { assert(false); }
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return 1;
+    }
+
 private:
     uint32_t idx_;
+    int32_t offset_;
     int32_t immediate_;
 };
 
@@ -215,4 +239,14 @@ private:
     int32_t immediate_;
 };
 
-} // namespace runtime
+class I32SubConstTeeBranchIf : public TaggedOperation<I32SubConstTeeBranchIf> {
+public:
+    static constexpr uint32_t OPCODE = 0x41'6B'22'0D;
+
+private:
+    int32_t subtrahend_;
+    int32_t local_offset_;
+    Operation target_;
+};
+
+} // namespace runtime::operations

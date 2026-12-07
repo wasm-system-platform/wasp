@@ -1,7 +1,29 @@
 #include "runtime/operations/operations_variable.hpp"
 #include "runtime/instance.hpp"
 
-namespace runtime {
+namespace runtime::operations {
+
+Continuation2 LocalGet::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    stack_pointer[0] = stack_pointer[local_offset_];
+    TRACE_VERBOSE(
+        "[{:3}] {}: local.get {}: () -> (i32={}, i64={})",
+        instance.getActiveContext().getEpilogues().size(),
+        instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
+        local_offset_, stack_pointer[0].i32, stack_pointer[0].i64);
+    return {next_, stack_pointer + 1};
+}
+
+Continuation2 LocalSet::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    stack_pointer[local_offset_] = stack_pointer[-1];
+    TRACE_VERBOSE(
+        "[{:3}] {}: local.set {}: (i32={}, i64={}) -> ()",
+        instance.getActiveContext().getEpilogues().size(),
+        instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
+        local_offset_, stack_pointer[-1].i32, stack_pointer[-1].i64);
+    return {next_, stack_pointer - 1};
+}
 
 GlobalGet::GlobalGet(const grammar::GlobalGet& global_get)
     : global_idx_(global_get.getGlobalIdx()) {}
@@ -23,4 +45,4 @@ Continuation GlobalSet::action(Instance& instance) {
     return next_;
 }
 
-} // namespace runtime
+} // namespace runtime::operations

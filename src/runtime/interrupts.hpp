@@ -29,7 +29,7 @@ public:
         return old;
     }
 
-    Continuation next(Context& ctxt) {
+    operations::Continuation next(Context& ctxt) {
         uint32_t port = interrupts_->pop();
         if (port == INVALID_PORT)
             return nullptr;

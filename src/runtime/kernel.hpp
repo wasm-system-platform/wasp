@@ -19,7 +19,7 @@ public:
     void switchToInstance(Instance& instance) { active_instance_ = &instance; }
     // void switchBack() { active_instance_ = this; }
 
-    Continuation callPageFaultHandler();
+    operations::Continuation callPageFaultHandler();
 
     bool functionExists(uint32_t idx, size_t signature);
 
@@ -61,7 +61,7 @@ private:
     Expected<void> setupDeviceManager();
     Expected<void> setupProcessManager();
 
-    void run(OperationBase& operation) override;
+    void run(operations::OperationBase& operation) override;
 };
 
 } // namespace runtime

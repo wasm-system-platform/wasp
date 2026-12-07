@@ -3,18 +3,32 @@
 #include "runtime/operations/operations_impl.hpp"
 #include "runtime/operations/operations_numeric.hpp"
 
-namespace runtime {
+namespace runtime::operations {
 
 inline Value I32Const::impl(I32Const& i32_const, Instance& instance) {
     (void)instance;
 
-    Value out = i32_const.i_;
+    Value out = i32_const.value_;
     TRACE_VERBOSE("[{:3}] {}: i32.const {}: () -> ({})",
                   instance.getActiveContext().getEpilogues().size(),
                   instance.getGlobalState().getDebugInfo().getFormattedLocation(
                       i32_const.addr_),
-                  i32_const.i_, i32_const.i_);
+                  i32_const.value_, i32_const.value_);
     return out;
+}
+
+template <int32_t N>
+Continuation2 I32ConstFixed<N>::action2(Instance& instance,
+                                        Value* stack_pointer) const {
+    stack_pointer[0] = N;
+
+    TRACE_VERBOSE("[{:3}] {}: i32.const {}: () -> ({})",
+                  instance.getActiveContext().getEpilogues().size(),
+                  instance.getGlobalState().getDebugInfo().getFormattedLocation(
+                      this->addr_),
+                  N, N);
+
+    return {this->next_, stack_pointer + 1};
 }
 
 template <int32_t N>
@@ -291,4 +305,4 @@ inline Value I64TruncateSaturateF64Signed::impl(
     return out;
 }
 
-} // namespace runtime
+} // namespace runtime::operations

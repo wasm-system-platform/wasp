@@ -556,7 +556,7 @@ Expected<void> Kernel::setupProcessManager() {
     return {};
 }
 
-void Kernel::run(OperationBase& entry) {
+void Kernel::run(operations::OperationBase& entry) {
     host::Arch& arch = host::Arch::instance();
 
     active_instance_ = this;
@@ -566,11 +566,11 @@ void Kernel::run(OperationBase& entry) {
     getActiveContext().setRunState(Context::RunState::running);
     getActiveContext().getEpilogues().push(nullptr);
 
-    Continuation continuation = entry.action(*this);
+    operations::Continuation continuation = entry.action(*this);
     while (continuation) {
         // TODO: remove cast
-        continuation =
-            (const_cast<Operation>(continuation))->action(*active_instance_);
+        continuation = (const_cast<operations::Operation>(continuation))
+                           ->action(*active_instance_);
 
         // check irq
         if (!continuation && controller_->getInterruptsEnabled())

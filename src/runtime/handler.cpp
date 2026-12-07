@@ -11,7 +11,7 @@ namespace runtime {
 /* Interrupt Handler */
 /*********************/
 
-Continuation Interrupt::action(Instance& instance) {
+operations::Continuation Interrupt::action(Instance& instance) {
     Context& interrupt_ctx = instance.getActiveContext();
 
     Kernel& kernel = instance.is<Kernel>() ? instance.as<Kernel>()
@@ -34,7 +34,7 @@ Continuation Interrupt::action(Instance& instance) {
     return interrupt_handler.enterFrame(kernel_ctx);
 }
 
-Continuation Interrupt::Epilogue::action(Instance& instance) {
+operations::Continuation Interrupt::Epilogue::action(Instance& instance) {
     Kernel& kernel = instance.as<Kernel>();
     kernel.resume();
 
@@ -52,7 +52,7 @@ Continuation Interrupt::Epilogue::action(Instance& instance) {
 /* SysCall Handler */
 /*******************/
 
-Continuation SysCall::action(Instance& instance) {
+operations::Continuation SysCall::action(Instance& instance) {
     Context& instance_ctxt = instance.getActiveContext();
     instance_ctxt.setRunState(Context::RunState::in_syscall);
 
@@ -84,7 +84,7 @@ Continuation SysCall::action(Instance& instance) {
     return syscall_handler.enterFrame(kernel_ctxt);
 }
 
-Continuation SysCall::Epilogue::action(Instance& instance) {
+operations::Continuation SysCall::Epilogue::action(Instance& instance) {
     Kernel& kernel = instance.as<Kernel>();
     Context& kernel_ctxt = kernel.getActiveContext();
     int32_t result = kernel_ctxt.pop().i32;
@@ -108,7 +108,7 @@ Continuation SysCall::Epilogue::action(Instance& instance) {
 /* PageFault Handler  */
 /**********************/
 
-Continuation PageFault::action(Instance& instance) {
+operations::Continuation PageFault::action(Instance& instance) {
     // pop all arguments from the faulting instance
     Context& instance_ctx = instance.getActiveContext();
     int32_t access_type = instance_ctx.pop().i32;
@@ -132,7 +132,7 @@ Continuation PageFault::action(Instance& instance) {
     return page_fault_handler.enterFrame(kernel_ctx);
 }
 
-Continuation PageFault::Epilogue::action(Instance& instance) {
+operations::Continuation PageFault::Epilogue::action(Instance& instance) {
     Kernel& kernel = instance.as<Kernel>();
     auto suspended_instance = kernel.resume();
 
@@ -152,7 +152,7 @@ Continuation PageFault::Epilogue::action(Instance& instance) {
 /* Signal Handler */
 /******************/
 
-Continuation Signal::action(Instance& instance) {
+operations::Continuation Signal::action(Instance& instance) {
     Kernel& kernel = instance.as<Kernel>();
     Context& kernel_ctxt = kernel.getActiveContext();
 
@@ -204,7 +204,7 @@ Continuation Signal::action(Instance& instance) {
     return func.enterFrame(proc_ctxt);
 }
 
-Continuation Signal::Epilogue::action(Instance& instance) {
+operations::Continuation Signal::Epilogue::action(Instance& instance) {
     Context& ctxt = instance.getActiveContext();
     uint32_t handler_idx = ctxt.pop().i32;
 

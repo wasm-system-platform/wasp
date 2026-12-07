@@ -3,15 +3,27 @@
 #include "runtime/instance.hpp"
 #include "runtime/operations/operations_numeric_impl.hpp"
 
-namespace runtime {
+namespace runtime::operations {
 
 /************************/
 /* Numeric Instructions */
 /************************/
 
 Expected<Continuation> I32Const::eval(Context& context) const {
-    context.pushI32(i_);
+    context.pushI32(value_);
     return next_;
+}
+
+Continuation2 I32Const::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    TRACE_VERBOSE(
+        "[{:3}] {}: i32.const {}: () -> ({})",
+        instance.getActiveContext().getEpilogues().size(),
+        instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
+        value_, value_);
+
+    stack_pointer[0] = value_;
+    return {next_, stack_pointer + 1};
 }
 
 I64Const::I64Const(const grammar::I64Const& i64_const)
@@ -475,6 +487,16 @@ Continuation I32PopCount::action(Instance& instance) {
 
     TRACE_VERBOSE("i32.popcnt: ({}) -> ({})", val, result);
     return next_;
+}
+
+Continuation2 I32Add::action2(Instance& instance, Value* stack_pointer) const {
+    TRACE("[{:3}] {}: i32.add: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), stack_pointer[-2].i32,
+          stack_pointer[-1].i32, stack_pointer[-2].i32 + stack_pointer[-1].i32);
+
+    stack_pointer[-2] = stack_pointer[-2].i32 + stack_pointer[-1].i32;
+    return {next_, stack_pointer - 1};
 }
 
 Continuation I32Mul::action(Instance& instance) {
@@ -1086,4 +1108,4 @@ Continuation I64Extend32Signed::action(Instance& instance) {
     return next_;
 }
 
-} // namespace runtime
+} // namespace runtime::operations

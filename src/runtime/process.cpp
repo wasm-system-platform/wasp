@@ -124,7 +124,8 @@ Expected<void> Process::validateExports() {
         size_t start_sig = FunctionType::Empty().getSignature();
 
         if (start_sig == start.signature) {
-            entry_ = std::make_unique<Call>(start.func_idx, UINT32_MAX);
+            entry_ =
+                std::make_unique<operations::Call>(start.func_idx, UINT32_MAX);
         } else {
             return Unexpected(
                 ERROR(fmt::format("warning: _start has a wrong signature; "

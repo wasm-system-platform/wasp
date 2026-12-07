@@ -1,7 +1,7 @@
 #include <algorithm>
 #include <fmt/format.h>
 
-#include "runtime/optimization.hpp"
+#include "runtime/operations/builder.hpp"
 #include "runtime/vm.hpp"
 
 namespace runtime {
@@ -17,14 +17,16 @@ GlobalInstances::create(const grammar::Module& module,
 
     const grammar::GlobalSection& global_section = module.getGlobalSection();
     for (const auto& global : global_section.getGlobals()) {
-        std::vector<Operation> containers;
+        std::vector<operations::Operation> containers;
 
         Context dummy_context(0);
         std::vector<FunctionType> dummy_types;
-        const Operation op = OperationBase::create(
-            global.getInstructions(), dummy_types, containers, arena);
+        operations::Builder builder(global.getInstructions(), dummy_types, 1, 0,
+                                    arena);
+        operations::Operation operation = builder.build();
 
-        Expected<Continuation> continuation_exp = op->eval(dummy_context);
+        Expected<operations::Continuation> continuation_exp =
+            operation->eval(dummy_context);
         if (!continuation_exp)
             return Unexpected(PROPAGATE(continuation_exp));
 
@@ -300,13 +302,14 @@ GlobalState::createMemory(const grammar::Module& module,
         /* why is the offset an expression?! */
         const grammar::Expression& offset_expr = segment.getOffset();
 
-        std::vector<Operation> targets;
+        std::vector<operations::Operation> targets;
         Context dummy_context(0);
         std::vector<FunctionType> dummy_types;
-        const Operation offset_op = OperationBase::create(
-            offset_expr.getInstructions(), dummy_types, targets, arena);
+        operations::Builder builder(offset_expr.getInstructions(), dummy_types,
+                                    1, 0, arena);
+        operations::Operation offset_op = builder.build();
 
-        Expected<Continuation> continuation_exp =
+        Expected<operations::Continuation> continuation_exp =
             offset_op->eval(dummy_context);
         if (!continuation_exp)
             return Unexpected(PROPAGATE(continuation_exp));
@@ -333,12 +336,15 @@ Expected<int32_t> GlobalState::evaluateExpressionI32(
     const grammar::Expression& expression,
     std::pmr::polymorphic_allocator<std::byte>& arena) {
     std::vector<FunctionType> dummy_types;
-    std::vector<Operation> targets;
-    Operation operation = OperationBase::create(expression.getInstructions(),
-                                                dummy_types, targets, arena);
+    std::vector<operations::Operation> targets;
+
+    operations::Builder builder(expression.getInstructions(), dummy_types, 1, 0,
+                                arena);
+    operations::Operation operation = builder.build();
 
     Context dummy_context(0);
-    Expected<Continuation> continuation_exp = operation->eval(dummy_context);
+    Expected<operations::Continuation> continuation_exp =
+        operation->eval(dummy_context);
     if (!continuation_exp)
         return Unexpected(PROPAGATE(continuation_exp));
 

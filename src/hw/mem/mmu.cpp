@@ -128,9 +128,9 @@ bool PageTable::translate(uint32_t virt_addr, uint32_t& offset,
     return true;
 }
 
-runtime::Continuation MemoryManagementUnit::fault(runtime::Instance& instance,
-                                                  uint32_t addr,
-                                                  bool is_write) {
+runtime::operations::Continuation
+MemoryManagementUnit::fault(runtime::Instance& instance, uint32_t addr,
+                            bool is_write) {
     runtime::Context& ctxt = instance.getActiveContext();
     ctxt.pushI32(static_cast<int32_t>(addr));
     ctxt.pushI32(is_write);

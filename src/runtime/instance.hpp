@@ -72,7 +72,7 @@ private:
     void invoke(uint32_t func_idx);
     void invokeIndirect(uint32_t element_idx, size_t signature);
 
-    virtual void run(OperationBase& entry);
+    virtual void run(operations::OperationBase& entry);
 
     virtual TypeId type() const { return nullptr; }
 

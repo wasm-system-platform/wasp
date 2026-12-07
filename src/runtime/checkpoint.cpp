@@ -76,7 +76,7 @@ std::vector<uint8_t> encode(Instance& instance) {
 
     encoder.push(num_epilogues);
     for (size_t i = 0; i < num_epilogues; i++) {
-        Continuation op = epilogues.data()[i];
+        operations::Continuation op = epilogues.data()[i];
         encoder.push(op);
     }
 
@@ -155,7 +155,8 @@ void decode(Instance& instance, const std::vector<uint8_t>& encoded) {
 
     epilogues.clear();
     for (size_t i = 0; i < num_epilogues; i++) {
-        Continuation continuation = decoder.read<Continuation>();
+        operations::Continuation continuation =
+            decoder.read<operations::Continuation>();
         epilogues.push(continuation);
     }
 

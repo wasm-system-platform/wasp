@@ -102,18 +102,20 @@ private:
 
 class Epilogues {
 public:
-    void push(Continuation epilogue) { data_[top_++] = epilogue; }
-    const Continuation& pop() { return data_[--top_]; }
-    const Continuation& peek() { return data_[top_ - 1]; }
-    void swap(Continuation& epilogue) { data_[top_ - 1] = epilogue; }
+    void push(operations::Continuation epilogue) { data_[top_++] = epilogue; }
+    const operations::Continuation& pop() { return data_[--top_]; }
+    const operations::Continuation& peek() { return data_[top_ - 1]; }
+    void swap(operations::Continuation& epilogue) {
+        data_[top_ - 1] = epilogue;
+    }
     void shrink(size_t new_size) { top_ = new_size; }
     size_t size() { return top_; }
-    const Continuation* data() const { return data_.data(); }
+    const operations::Continuation* data() const { return data_.data(); }
     void clear() { top_ = 0; }
 
 private:
     size_t top_ = 0;
-    std::array<Continuation, UINT16_MAX> data_;
+    std::array<operations::Continuation, UINT16_MAX> data_;
 };
 
 class Context {

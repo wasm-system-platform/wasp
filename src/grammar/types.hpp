@@ -111,6 +111,18 @@ public:
 
     std::string toString() const;
 
+    size_t getNumParams() const { return param_types_.getValueTypes().size(); }
+
+    size_t getNumResults() const {
+        return result_types_.getValueTypes().size();
+    }
+
+    std::ptrdiff_t getStackEffect() const {
+        return static_cast<std::ptrdiff_t>(
+                   result_types_.getValueTypes().size()) -
+               static_cast<std::ptrdiff_t>(param_types_.getValueTypes().size());
+    }
+
 private:
     ExpectedType param_types_;
     ExpectedType result_types_;

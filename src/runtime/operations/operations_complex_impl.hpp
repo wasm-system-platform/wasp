@@ -3,7 +3,7 @@
 #include "runtime/instance.hpp"
 #include "runtime/operations/operations_complex.hpp"
 
-namespace runtime {
+namespace runtime::operations {
 
 inline void I32LocalAddConst::impl(I32LocalAddConst& self, Instance& instance) {
     Context& ctxt = instance.getActiveContext();
@@ -65,4 +65,4 @@ inline Value I32LocalSubConstTeeTo::impl(I32LocalSubConstTeeTo& self,
     return value;
 }
 
-} // namespace runtime
+} // namespace runtime::operations
