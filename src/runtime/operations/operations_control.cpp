@@ -239,12 +239,14 @@ CallIndirect::CallIndirect(const grammar::CallIndirect& call_indirect,
                            const std::vector<FunctionType>& func_types)
     : TaggedOperation<CallIndirect>(call_indirect.getAddress()),
       signature_(func_types[call_indirect.getTypeIdx()].getSignature()),
+      stack_effect_(func_types[call_indirect.getTypeIdx()].getStackEffect() -
+                    1),
       epilogue_(*this) {
     assert(call_indirect.getTableIdx() == 0);
 }
 
 CallIndirect::CallIndirect(size_t signature)
-    : signature_(signature), epilogue_(*this) {}
+    : signature_(signature), stack_effect_(0), epilogue_(*this) {}
 
 Continuation CallIndirect::action(Instance& instance) {
     Context& context = instance.getActiveContext();
@@ -293,6 +295,51 @@ Continuation CallIndirect::action(Instance& instance) {
     return func.enterFrame(context);
 }
 
+Continuation2 CallIndirect::action2(Instance& instance,
+                                    Value* stack_pointer) const {
+    const uint32_t element_idx = static_cast<uint32_t>(stack_pointer[-1].i32);
+
+    std::vector<Function>& functions = instance.getGlobalState().getFunctions();
+    std::vector<uint32_t>& indirections =
+        instance.getGlobalState().getIndirections();
+
+    if (element_idx >= indirections.size())
+        return {trap(instance,
+                     fmt::format("call_indirect index '{}' out of bounds",
+                                 element_idx),
+                     addr_),
+                stack_pointer};
+
+    if (indirections[element_idx] >= functions.size())
+        return {trap(instance,
+                     fmt::format("call_indirect index '{}' out of bounds",
+                                 indirections[element_idx]),
+                     addr_),
+                stack_pointer};
+
+    const uint32_t func_idx = indirections[element_idx];
+    Function& func = functions[func_idx];
+    if (signature_ != func.getSignature())
+        return {
+            trap(instance,
+                 fmt::format("call_indirect type mismatch: expected '{}' "
+                             "but found '{}' at element {}",
+                             func.getFormattedType(), signature_, element_idx),
+                 addr_),
+            stack_pointer};
+
+    Context& context = instance.getActiveContext();
+    context.getEpilogues().push(&epilogue_);
+    context.pushIndirectCall(func_idx);
+
+    TRACE("[{:3}] {}: call_indirect: (element_idx={}) -> ()",
+          context.getEpilogues().size(),
+          instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
+          element_idx);
+
+    return {func.getEntry(), func.enterFrame2(stack_pointer - 1)};
+}
+
 Continuation CallIndirect::Epilogue::action(Instance& instance) {
     TRACE("[{:3}] {}: ret", instance.getActiveContext().getEpilogues().size(),
           instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_));
@@ -305,6 +352,20 @@ Continuation CallIndirect::Epilogue::action(Instance& instance) {
 
     func.leaveFrame(instance.getActiveContext());
     return parent_.next_;
+}
+
+Continuation2 CallIndirect::Epilogue::action2(Instance& instance,
+                                              Value* stack_pointer) const {
+    Context& context = instance.getActiveContext();
+
+    TRACE("[{:3}] {}: ret", context.getEpilogues().size(),
+          instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_));
+
+    std::vector<Function>& functions = instance.getGlobalState().getFunctions();
+    const uint32_t func_idx = context.popIndirectCall();
+    Function& func = functions[func_idx];
+
+    return {parent_.next_, func.leaveFrame2(stack_pointer)};
 }
 
 Continuation Return::action(Instance&) {

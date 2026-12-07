@@ -391,6 +391,13 @@ public:
     CallIndirect(size_t signature);
 
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return stack_effect_;
+    }
 
 private:
     class Epilogue : public OperationBase {
@@ -398,11 +405,14 @@ private:
         Epilogue(CallIndirect& parent) : parent_(parent) {}
 
         Continuation action(Instance& instance) override;
+        Continuation2 action2(Instance& instance,
+                              Value* stack_pointer) const override;
 
         CallIndirect& parent_;
     };
 
     size_t signature_;
+    std::ptrdiff_t stack_effect_;
     Epilogue epilogue_;
 };
 
