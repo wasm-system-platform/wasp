@@ -1,0 +1,14 @@
+/* Exercise bitwise XOR with runtime operands. */
+static int seed(int m, int n) {
+    if (m == 0)
+        return n + 1;
+    if (n == 0)
+        return seed(m - 1, 1);
+    return seed(m - 1, seed(m, n - 1));
+}
+
+int main(void) {
+    int left = seed(2, 3);
+    int right = seed(1, 3);
+    return left ^ right;
+}
