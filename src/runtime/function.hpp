@@ -77,9 +77,17 @@ public:
         context.popLocals();
     }
 
+    Value* enterFrame2(Value* stack_pointer) {
+        /* Parameters are already on the caller's operand stack. Allocate the
+         * function's remaining locals so stack-relative local offsets work. */
+        for (size_t i = num_params_; i < locals_.size(); ++i)
+            *stack_pointer++ = locals_[i];
+        return stack_pointer;
+    }
+
     Value* leaveFrame2(Value* stack_pointer) {
         Value result = stack_pointer[-1];
-        stack_pointer -= num_params_;
+        stack_pointer -= locals_.size();
         stack_pointer[-1] = result;
         return stack_pointer;
     }

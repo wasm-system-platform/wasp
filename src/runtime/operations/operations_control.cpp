@@ -186,7 +186,7 @@ Continuation2 Call::action2(Instance& instance, Value* stack_pointer) const {
 
     Function& func = instance.getGlobalState().getFunction(func_idx_);
     context.getEpilogues().push(next_);
-    return {func.getEntry(), stack_pointer};
+    return {func.getEntry(), func.enterFrame2(stack_pointer)};
 }
 
 Call::Epilogue::Epilogue(uint32_t func_idx, size_t addr)

@@ -69,7 +69,7 @@ Continuation2 LocalSubConstCall::action2(Instance& instance,
     instance.getActiveContext().getEpilogues().push(next_);
 
     Function& func = instance.getGlobalState().getFunction(func_idx_);
-    return {func.getEntry(), stack_pointer + 1};
+    return {func.getEntry(), func.enterFrame2(stack_pointer + 1)};
 }
 
 std::ptrdiff_t LocalSubConstCall::getStackEffect(
