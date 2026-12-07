@@ -21,6 +21,7 @@ test_programs = {
   'mul': 'programs/mul.c',
   'sub': 'programs/sub.c',
   'less_than': 'programs/less_than.c',
+  'bit_and': 'programs/bit_and.c',
 }
 
 program_declarations = ''
