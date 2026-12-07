@@ -26,6 +26,7 @@ test_programs = {
   'divide': 'programs/divide.c',
   'load': 'programs/load.c',
   'store': 'programs/store.c',
+  'remainder': 'programs/remainder.c',
 }
 
 program_declarations = ''
