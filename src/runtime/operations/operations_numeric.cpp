@@ -73,6 +73,20 @@ Continuation I32Equal::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32Equal::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    const int32_t left = stack_pointer[-2].i32;
+    const int32_t right = stack_pointer[-1].i32;
+    const int32_t result = (left == right) ? 1 : 0;
+
+    TRACE("[{:3}] {}: i32.eq: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), left, right, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I32NotEqual::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
