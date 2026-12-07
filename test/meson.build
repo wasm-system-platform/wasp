@@ -119,6 +119,7 @@ test_programs = {
   'i32_ctz': 'programs/i32_ctz.c',
   'i64_clz': 'programs/i64_clz.c',
   'i64_popcount': 'programs/i64_popcount.c',
+  'i64_remainder_signed': 'programs/i64_remainder_signed.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
