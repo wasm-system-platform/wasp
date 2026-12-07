@@ -37,6 +37,7 @@ test_programs = {
   'call_type_index': 'programs/call_type_index.c',
   'br_if_block': 'programs/br_if_block.c',
   'local_set_const_branch': 'programs/local_set_const_branch.c',
+  'drop': 'programs/drop.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
