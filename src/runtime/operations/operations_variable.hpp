@@ -127,6 +127,13 @@ public:
     GlobalSet(const grammar::GlobalSet& global_set);
 
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return -1;
+    }
 
 private:
     uint32_t global_idx_;

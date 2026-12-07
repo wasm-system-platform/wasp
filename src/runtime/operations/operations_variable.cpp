@@ -69,4 +69,16 @@ Continuation GlobalSet::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 GlobalSet::action2(Instance& instance,
+                                 Value* stack_pointer) const {
+    const Value value = stack_pointer[-1];
+    instance.getGlobalState().setGlobal(global_idx_, value);
+
+    TRACE("[{:3}] {}: global.set {}: ({}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), global_idx_, value.i64);
+
+    return {next_, stack_pointer - 1};
+}
+
 } // namespace runtime::operations
