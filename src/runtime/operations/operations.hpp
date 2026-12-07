@@ -365,6 +365,13 @@ public:
     I32Load16Unsigned(const grammar::I32Load16Unsigned& i32_load16_u);
 
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return 0;
+    }
 
 private:
     uint32_t offset_;
