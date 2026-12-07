@@ -112,6 +112,7 @@ test_programs = {
   'i64_store8': 'programs/i64_store8.c',
   'i64_load16_unsigned': 'programs/i64_load16_unsigned.c',
   'i64_extend32_signed': 'programs/i64_extend32_signed.c',
+  'i32_extend8_signed': 'programs/i32_extend8_signed.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
