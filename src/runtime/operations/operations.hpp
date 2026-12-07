@@ -47,7 +47,16 @@ public:
                    size_t stack_height, Builder& builder);
 
     virtual Continuation action(Instance&) { return next_; }
-    virtual Continuation2 action2(Instance&, Value*) const { std::abort(); }
+    virtual Continuation2 action2(Instance&, Value*) const {
+        int status = 0;
+        char* demangled = abi::__cxa_demangle(typeid(*this).name(), nullptr,
+                                              nullptr, &status);
+        std::string name = (status == 0) ? demangled : typeid(*this).name();
+        std::free(demangled);
+
+        fmt::println("{}: action2 not implemented!", name);
+        std::abort();
+    }
     virtual std::ptrdiff_t
     getStackEffect(const std::vector<FunctionType>& func_types) const {
         std::abort();

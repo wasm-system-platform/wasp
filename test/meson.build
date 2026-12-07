@@ -1,3 +1,5 @@
+add_languages('c', native: false, required: true)
+
 wasm_cc = find_program('clang', required: true)
 
 wasm_cflags = [
@@ -10,12 +12,49 @@ wasm_cflags = [
   '-Wl,-z,stack-size=8388608'
 ]
 
-ackermann_wasm = custom_target(
-    'ackermann_wasm',
-    input: files('programs/ackermann.c'),
-    output: 'ackermann.wasm',
+# Every C program is compiled both to WebAssembly and natively. The native
+# `main` is renamed so that all programs can be linked into one test binary
+# without conflicting with each other or with gtest_main.
+test_programs = {
+  'ackermann': 'programs/ackermann.c',
+}
+
+program_declarations = ''
+program_targets = []
+native_programs = []
+
+foreach name, source : test_programs
+  program_targets += custom_target(
+    name + '_wasm',
+    input: files(source),
+    output: name + '.wasm',
     command: [wasm_cc, wasm_cflags, '-o', '@OUTPUT@', '@INPUT@'],
     build_by_default: true,
+  )
+
+  native_programs += static_library(
+    name + '_native',
+    sources: source,
+    c_args: ['-Dmain=wasp_native_' + name],
+  )
+
+  program_declarations += 'WASP_PROGRAM(' + name + ')\n'
+endforeach
+
+test_config = configuration_data()
+test_config.set('WASP_TEST_PROGRAM_DIR', meson.current_build_dir())
+test_config.set('WASP_PROGRAM_DECLARATIONS', program_declarations)
+
+configure_file(
+  input: 'framework/program_config.hpp.in',
+  output: 'test_config.hpp',
+  configuration: test_config,
+)
+
+configure_file(
+  input: 'framework/program_registry.inc.in',
+  output: 'program_registry.inc',
+  configuration: test_config,
 )
 
 gtest = subproject('gtest')
@@ -23,6 +62,48 @@ gtest_dep = gtest.get_variable('gtest_dep')
 gtest_main_dep = gtest.get_variable('gtest_main_dep')
 gmock_dep = gtest.get_variable('gmock_dep')
 
+test_include = include_directories('.')
+
+harness_lib = static_library(
+  'wasm-test-harness',
+  sources: 'framework/program.cpp',
+  dependencies: [sp_dep],
+  include_directories: test_include,
+)
+
+harness_dep = declare_dependency(
+  link_with: harness_lib,
+  dependencies: [sp_dep],
+  include_directories: test_include,
+)
+
+regression_exe = executable(
+  'wasm-sp-regression-tests',
+  sources: 'regression/regression_test.cpp',
+  dependencies: [gtest_dep, gtest_main_dep, harness_dep],
+  link_with: native_programs,
+)
+
+test(
+  'C program regression tests',
+  regression_exe,
+  suite: 'regression',
+)
+
+performance_exe = executable(
+  'wasm-sp-performance-tests',
+  sources: 'performance/performance_test.cpp',
+  dependencies: [gtest_dep, gtest_main_dep, harness_dep],
+  link_with: native_programs,
+)
+
+test(
+  'C program performance tests',
+  performance_exe,
+  suite: 'performance',
+)
+
+# Keep the original Ackermann test and benchmark untouched.
 test_exe = executable(
   'wasm-sp-testsuite',
   sources: 'src/test.cpp',
