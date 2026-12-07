@@ -48,14 +48,28 @@ public:
     static constexpr uint32_t OPCODE = 0x20'41'6A'21;
 
     explicit I32LocalAddConst(const grammar::LocalGet& get,
-                              const grammar::I32Const& immediate)
+                              const grammar::I32Const& immediate,
+                              size_t num_locals, size_t stack_height)
         : GenericOperation<I32LocalAddConst>(get.getAddress()),
-          idx_(get.getIndex()), immediate_(immediate.getVal()) {}
+          idx_(get.getIndex()),
+          local_offset_(static_cast<int32_t>(get.getIndex()) -
+                        (static_cast<int32_t>(num_locals) +
+                         static_cast<int32_t>(stack_height))),
+          immediate_(immediate.getVal()) {}
 
     static OutType impl(I32LocalAddConst& self, Instance& instance);
 
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return 0;
+    }
+
 private:
     uint32_t idx_;
+    int32_t local_offset_;
     int32_t immediate_;
 };
 
