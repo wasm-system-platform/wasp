@@ -160,6 +160,23 @@ Continuation BranchTable::action(Instance& instance) {
     return target;
 }
 
+Continuation2 BranchTable::action2(Instance& instance,
+                                   Value* stack_pointer) const {
+    uint32_t idx = static_cast<uint32_t>(stack_pointer[-1].i32);
+    if (idx >= label_indices_.size())
+        idx = static_cast<uint32_t>(label_indices_.size()) - 1;
+
+    const uint32_t label_idx = label_indices_[idx];
+    const Operation target = targets_[label_idx];
+
+    TRACE("[{:3}] {}: br_table {} --> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), label_idx,
+          target ? target->getFormattedAddress(instance) : "end");
+
+    return {target, stack_pointer - 1};
+}
+
 Call::Call(const grammar::Call& call, std::ptrdiff_t stack_effect)
     : Call(call.getFuncIdx(), call.getAddress(), stack_effect) {}
 Call::Call(uint32_t func_idx, size_t addr, std::ptrdiff_t stack_effect)
