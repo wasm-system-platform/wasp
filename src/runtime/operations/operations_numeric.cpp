@@ -1258,6 +1258,19 @@ Continuation2 I64CountLeadingZeros::action2(Instance& instance,
     return {next_, stack_pointer};
 }
 
+Continuation2 I64PopCount::action2(Instance& instance,
+                                   Value* stack_pointer) const {
+    const uint64_t value = static_cast<uint64_t>(stack_pointer[-1].i64);
+    const int64_t result = std::popcount(value);
+
+    TRACE("[{:3}] {}: i64.popcnt: ({}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), value, result);
+
+    stack_pointer[-1] = result;
+    return {next_, stack_pointer};
+}
+
 Continuation I64CountTrailingZeros::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
