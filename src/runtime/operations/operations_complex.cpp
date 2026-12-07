@@ -77,6 +77,24 @@ std::ptrdiff_t LocalSubConstCall::getStackEffect(
     return stack_effect_ + 1;
 }
 
+Continuation2 I32LocalAddConstTee::action2(Instance& instance,
+                                           Value* stack_pointer) const {
+    const uint32_t value =
+        static_cast<uint32_t>(stack_pointer[local_offset_].i32);
+    const Value result = static_cast<int32_t>(value + immediate_);
+    stack_pointer[local_offset_] = result;
+    stack_pointer[0] = result;
+
+    TRACE_VERBOSE(
+        "[{:3}] {}: [local.get {}, i32.const {}, i32.add, local.tee {}]: "
+        "() -> ({})",
+        instance.getActiveContext().getEpilogues().size(),
+        instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
+        local_offset_, immediate_, local_offset_, result.i32);
+
+    return {next_, stack_pointer + 1};
+}
+
 Continuation2 I32LocalSubConstTee::action2(Instance& instance,
                                            Value* stack_pointer) const {
     Value result = stack_pointer[offset_] - immediate_;

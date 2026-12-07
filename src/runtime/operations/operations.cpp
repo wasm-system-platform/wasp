@@ -845,7 +845,7 @@ OperationBase::createFromVec4(const std::array<grammar::Instruction, 4>& vec,
             vec[3]->as<grammar::LocalTee>().getIndex())
             return arena_new<I32LocalAddConstTee>(
                 arena, vec[0]->as<grammar::LocalGet>(),
-                vec[1]->as<grammar::I32Const>());
+                vec[1]->as<grammar::I32Const>(), num_locals, stack_height);
 
         return arena_new<I32LocalAddConstTeeTo>(
             arena, vec[0]->as<grammar::LocalGet>(),
