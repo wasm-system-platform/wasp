@@ -57,6 +57,7 @@ test_programs = {
   'local_add_const_tee_to': 'programs/local_add_const_tee_to.c',
   'memory_copy': 'programs/memory_copy.c',
   'explicit_return': 'programs/explicit_return.c',
+  'i64_load': 'programs/i64_load.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
