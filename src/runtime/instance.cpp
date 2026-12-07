@@ -164,8 +164,9 @@ void Instance::run(operations::OperationBase& entry) {
     active_context_->setRunState(Context::RunState::running);
     active_context_->getEpilogues().push(nullptr);
 
-    operations::Continuation2 continuation = entry.action2(
-        *this, const_cast<Value*>(active_context_->getStack().data()));
+    Stack& stack = active_context_->getStack();
+    operations::Continuation2 continuation =
+        entry.action2(*this, const_cast<Value*>(stack.data() + stack.size()));
 
     while (continuation.next) {
         continuation =

@@ -566,7 +566,9 @@ void Kernel::run(operations::OperationBase& entry) {
     getActiveContext().setRunState(Context::RunState::running);
     getActiveContext().getEpilogues().push(nullptr);
 
-    operations::Continuation2 continuation = entry.action2(*this, const_cast<Value*>(getActiveContext().getStack().data()));
+    Stack& stack = getActiveContext().getStack();
+    operations::Continuation2 continuation =
+        entry.action2(*this, const_cast<Value*>(stack.data() + stack.size()));
     while (continuation.next) {
         continuation =
             continuation.next->action2(*this, continuation.stack_pointer);
