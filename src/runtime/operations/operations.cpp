@@ -1923,6 +1923,32 @@ Continuation I64Store32::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64Store32::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    const int64_t value = stack_pointer[-1].i64;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, static_cast<uint32_t>(value)))
+            return {trap(instance, "i64.store32 out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i64.store32 virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i64.store32 {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
+}
+
 MemoryGrow::MemoryGrow(const grammar::MemoryGrow& mem_grow)
     : OperationBase(mem_grow.getAddress()) {}
 
