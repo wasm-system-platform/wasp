@@ -30,6 +30,7 @@ test_programs = {
   'divide_unsigned': 'programs/divide_unsigned.c',
   'remainder_unsigned': 'programs/remainder_unsigned.c',
   'equal': 'programs/equal.c',
+  'not_equal': 'programs/not_equal.c',
 }
 
 program_declarations = ''
