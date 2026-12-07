@@ -511,6 +511,20 @@ Continuation I32Mul::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32Mul::action2(Instance& instance, Value* stack_pointer) const {
+    const uint32_t left = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t right = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const int32_t result = static_cast<int32_t>(left * right);
+
+    TRACE("[{:3}] {}: i32.mul: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), stack_pointer[-2].i32,
+          stack_pointer[-1].i32, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I32DivideSigned::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
