@@ -628,6 +628,29 @@ Continuation I32RemainderSigned::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32RemainderSigned::action2(Instance& instance,
+                                          Value* stack_pointer) const {
+    const int32_t left = stack_pointer[-2].i32;
+    const int32_t right = stack_pointer[-1].i32;
+
+    if (right == 0)
+        return {trap(instance, "i32.rem_s: division by zero", addr_),
+                stack_pointer};
+
+    int32_t result;
+    if (left == std::numeric_limits<int32_t>::min() && right == -1)
+        result = 0;
+    else
+        result = left % right;
+
+    TRACE("[{:3}] {}: i32.rem_s: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), left, right, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I32RemainderUnsigned::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
