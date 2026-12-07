@@ -108,6 +108,7 @@ test_programs = {
   'i64_divide_signed': 'programs/i64_divide_signed.c',
   'i64_load16_signed': 'programs/i64_load16_signed.c',
   'i64_store16': 'programs/i64_store16.c',
+  'i64_load8_signed': 'programs/i64_load8_signed.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
