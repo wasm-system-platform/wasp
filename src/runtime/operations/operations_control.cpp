@@ -373,4 +373,11 @@ Continuation Return::action(Instance&) {
     return nullptr;
 }
 
+Continuation2 Return::action2(Instance& instance, Value* stack_pointer) const {
+    TRACE("[{:3}] {}: return",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance));
+    return {nullptr, stack_pointer};
+}
+
 } // namespace runtime::operations
