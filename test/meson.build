@@ -49,6 +49,7 @@ test_programs = {
   'less_equal_unsigned': 'programs/less_equal_unsigned.c',
   'local_add_const': 'programs/local_add_const.c',
   'bit_or': 'programs/bit_or.c',
+  'local_add_const_tee_to': 'programs/local_add_const_tee_to.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
