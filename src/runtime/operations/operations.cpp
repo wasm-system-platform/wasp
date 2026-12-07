@@ -850,7 +850,8 @@ OperationBase::createFromVec4(const std::array<grammar::Instruction, 4>& vec,
 
         return arena_new<I32LocalAddConstTeeTo>(
             arena, vec[0]->as<grammar::LocalGet>(),
-            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalTee>());
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalTee>(),
+            num_locals, stack_height);
     case LocalSubConstCall::OPCODE: {
         const grammar::Call& call = vec[3]->as<grammar::Call>();
         const std::ptrdiff_t stack_effect =

@@ -154,16 +154,33 @@ public:
 
     explicit I32LocalAddConstTeeTo(const grammar::LocalGet& get,
                                    const grammar::I32Const& immediate,
-                                   const grammar::LocalTee& tee)
+                                   const grammar::LocalTee& tee,
+                                   size_t num_locals, size_t stack_height)
         : GenericOperation<I32LocalAddConstTeeTo>(get.getAddress()),
           source_idx_(get.getIndex()), target_idx_(tee.getIndex()),
+          source_offset_(static_cast<int32_t>(get.getIndex()) -
+                         (static_cast<int32_t>(num_locals) +
+                          static_cast<int32_t>(stack_height))),
+          target_offset_(static_cast<int32_t>(tee.getIndex()) -
+                         (static_cast<int32_t>(num_locals) +
+                          static_cast<int32_t>(stack_height))),
           immediate_(immediate.getVal()) {}
 
     static OutType impl(I32LocalAddConstTeeTo& self, Instance& instance);
 
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return 1;
+    }
+
 private:
     uint32_t source_idx_;
     uint32_t target_idx_;
+    int32_t source_offset_;
+    int32_t target_offset_;
     int32_t immediate_;
 };
 
