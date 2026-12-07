@@ -2042,6 +2042,20 @@ Continuation MemoryGrow::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 MemoryGrow::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    const uint32_t delta = static_cast<uint32_t>(stack_pointer[-1].i32);
+    Memory& memory = instance.getGlobalState().getMemory();
+    const int32_t previous = static_cast<int32_t>(memory.grow(delta));
+
+    TRACE("[{:3}] {}: memory.grow: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), delta, previous);
+
+    stack_pointer[-1] = previous;
+    return {next_, stack_pointer};
+}
+
 MemoryInit::MemoryInit(const grammar::MemoryInit& mem_init)
     : segment_idx_(mem_init.getSegmentIdx()) {}
 
