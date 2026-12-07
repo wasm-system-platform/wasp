@@ -223,18 +223,20 @@ void CollectorBase::add(Operation next) {
 }
 
 Operation CollectorBase::do_finish() {
-    /* `unreachable` is stack-polymorphic: a block ending in it satisfies any
-     * declared result height even though the linear stack tracker sees no
-     * value. The kernel has many such generated functions. */
-    const bool ends_with_unreachable =
+    /* `unreachable` and `return` are stack-polymorphic terminators: a block
+     * ending in one satisfies any declared result height even though the
+     * linear stack tracker sees no value. The kernel has many such generated
+     * blocks. */
+    const bool ends_with_terminator =
         !operations_.empty() &&
-        dynamic_cast<Unreachable*>(operations_.back()) != nullptr;
+        (dynamic_cast<Unreachable*>(operations_.back()) != nullptr ||
+         dynamic_cast<Return*>(operations_.back()) != nullptr);
 
-    if (target_height_ != stack_height_ && !ends_with_unreachable) {
+    if (target_height_ != stack_height_ && !ends_with_terminator) {
         fmt::println("expected height={}; actual height={}", target_height_,
                      stack_height_);
     }
-    assert(target_height_ == stack_height_ || ends_with_unreachable);
+    assert(target_height_ == stack_height_ || ends_with_terminator);
 
     for (size_t i = 0; i + 1 < operations_.size(); ++i) {
         if (operations_[i]->is<Branch>() ||
