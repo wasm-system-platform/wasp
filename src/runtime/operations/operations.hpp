@@ -596,6 +596,13 @@ public:
     I64Store16(const grammar::I64Store16& i64_store16);
 
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return -2;
+    }
 
 private:
     uint32_t offset_;
