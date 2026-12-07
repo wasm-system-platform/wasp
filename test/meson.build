@@ -117,6 +117,7 @@ test_programs = {
   'i32_popcount': 'programs/i32_popcount.c',
   'local_sub_const_tee_to': 'programs/local_sub_const_tee_to.c',
   'i32_ctz': 'programs/i32_ctz.c',
+  'i64_clz': 'programs/i64_clz.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
