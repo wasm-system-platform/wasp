@@ -45,10 +45,6 @@ public:
     inline GlobalState& getGlobalState() { return global_state_; }
     inline WaitingRoom& getWaitingRoom() { return WaitingRoom::instance(); }
 
-    /* Set once the optimized instruction dispatcher has been used. Tests use
-     * this to distinguish the action2() path from the legacy interpreter. */
-    inline bool usedAction2() const { return used_action2_; }
-
     template <class Derived> const Derived& as() const {
         return reinterpret_cast<const Derived&>(*this);
     }

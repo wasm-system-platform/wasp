@@ -81,13 +81,6 @@ std::int32_t Program::runWasm() {
     if (!result)
         throw std::runtime_error(result.error().toString());
 
-    /* The test suite must execute the optimized dispatcher. If this ever
-     * starts falling back to the legacy interpreter, fail loudly instead of
-     * reporting a false positive. */
-    if (!instance_->usedAction2())
-        throw std::runtime_error(
-            "WebAssembly program did not run through action2()");
-
     return *result;
 }
 

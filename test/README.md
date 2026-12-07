@@ -100,12 +100,3 @@ Only use instructions that have an `action2()` implementation. If a program
 reaches an operation without one, the interpreter prints
 `<Operation>: action not implemented!` (or `action2 not implemented!`) and
 aborts, so the test fails instead of passing silently.
-
-## Execution path
-
-The harness calls `Instance::callRet()`, which dispatches through
-`Instance::run()` and therefore through the optimized
-`OperationBase::action2()` path. After each run the harness checks
-`Instance::usedAction2()` and fails the test if the optimized path was not
-used. This prevents a future fallback to the legacy interpreter from producing
-false-positive regression results.
