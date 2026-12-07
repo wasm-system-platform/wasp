@@ -1919,6 +1919,46 @@ Continuation MemoryCopy::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 MemoryCopy::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    const uint32_t dst_offset = static_cast<uint32_t>(stack_pointer[-3].i32);
+    const uint32_t src_offset = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t count = static_cast<uint32_t>(stack_pointer[-1].i32);
+
+    const uint64_t src_end = uint64_t{src_offset} + count;
+    const uint64_t dst_end = uint64_t{dst_offset} + count;
+
+    if (src_end > UINT32_MAX || dst_end > UINT32_MAX)
+        return {
+            trap(instance, "memory.copy out of bounds memory address", addr_),
+            stack_pointer};
+
+    if (src_offset >= VIRT_MEMORY || dst_offset >= VIRT_MEMORY)
+        return {trap(instance,
+                     "memory.copy virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+
+    std::vector<uint8_t> buffer(count);
+    Memory& memory = instance.getGlobalState().getMemory();
+
+    if (!memory.load(src_offset, buffer))
+        return {
+            trap(instance, "memory.copy out of bounds memory address", addr_),
+            stack_pointer};
+
+    if (!memory.store(dst_offset, buffer))
+        return {
+            trap(instance, "memory.copy out of bounds memory address", addr_),
+            stack_pointer};
+
+    TRACE("[{:3}] {}: memory.copy: (dst={}, src={}, count={})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), dst_offset, src_offset, count);
+
+    return {next_, stack_pointer - 3};
+}
+
 Continuation MemoryFill::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
