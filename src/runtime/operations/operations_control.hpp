@@ -26,6 +26,10 @@ public:
 
     void setAddress(size_t addr) { addr_ = addr; }
 
+    Continuation2 action2(Instance&, Value* stack_pointer) const override {
+        return {next_, stack_pointer};
+    }
+
     std::ptrdiff_t
     getStackEffect(const std::vector<FunctionType>& func_types) const override {
         return 0;
