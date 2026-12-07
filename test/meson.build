@@ -28,6 +28,7 @@ test_programs = {
   'store': 'programs/store.c',
   'remainder': 'programs/remainder.c',
   'divide_unsigned': 'programs/divide_unsigned.c',
+  'remainder_unsigned': 'programs/remainder_unsigned.c',
 }
 
 program_declarations = ''
