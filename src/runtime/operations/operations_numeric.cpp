@@ -955,6 +955,20 @@ Continuation I32ShiftRightSigned::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32ShiftRightSigned::action2(Instance& instance,
+                                           Value* stack_pointer) const {
+    const int32_t left = stack_pointer[-2].i32;
+    const int32_t right = stack_pointer[-1].i32 & 31;
+    const int32_t result = left >> right;
+
+    TRACE("[{:3}] {}: i32.shr_s: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), left, right, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I32ShiftRightUnsigned::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
