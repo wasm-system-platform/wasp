@@ -102,6 +102,7 @@ test_programs = {
   'i64_greater_than_signed': 'programs/i64_greater_than_signed.c',
   'i64_greater_equal_unsigned': 'programs/i64_greater_equal_unsigned.c',
   'i64_or': 'programs/i64_or.c',
+  'rotate_left': 'programs/rotate_left.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
