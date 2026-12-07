@@ -228,13 +228,16 @@ Operation CollectorBase::do_finish() {
      * linear stack tracker sees no value. Blocks append their end marker Nop,
      * so ignore trailing Nops when looking for the terminator. */
     size_t last = operations_.size();
-    while (last > 0 && dynamic_cast<Nop*>(operations_[last - 1]) != nullptr)
+    while (last > 0 && (dynamic_cast<Nop*>(operations_[last - 1]) != nullptr ||
+                        dynamic_cast<Builder::Placeholder*>(
+                            operations_[last - 1]) != nullptr))
         --last;
 
     const bool ends_with_terminator =
         last > 0 &&
         (dynamic_cast<Unreachable*>(operations_[last - 1]) != nullptr ||
-         dynamic_cast<Return*>(operations_[last - 1]) != nullptr);
+         dynamic_cast<Return*>(operations_[last - 1]) != nullptr ||
+         dynamic_cast<Loop*>(operations_[last - 1]) != nullptr);
 
     if (target_height_ != stack_height_ && !ends_with_terminator) {
         fmt::println("expected height={}; actual height={}", target_height_,
