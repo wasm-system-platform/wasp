@@ -61,6 +61,7 @@ test_programs = {
   'i64_store': 'programs/i64_store.c',
   'i64_sub': 'programs/i64_sub.c',
   'i64_shift_right_signed': 'programs/i64_shift_right_signed.c',
+  'i64_xor': 'programs/i64_xor.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
