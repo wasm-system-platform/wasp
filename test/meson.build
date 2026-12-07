@@ -33,6 +33,7 @@ test_programs = {
   'not_equal': 'programs/not_equal.c',
   'memory_fill': 'programs/memory_fill.c',
   'global_get': 'programs/global_get.c',
+  'local_add_const_call': 'programs/local_add_const_call.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
