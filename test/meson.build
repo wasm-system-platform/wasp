@@ -25,6 +25,7 @@ test_programs = {
   'shift_left': 'programs/shift_left.c',
   'divide': 'programs/divide.c',
   'load': 'programs/load.c',
+  'store': 'programs/store.c',
 }
 
 program_declarations = ''
