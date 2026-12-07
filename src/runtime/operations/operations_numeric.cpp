@@ -1577,6 +1577,21 @@ Continuation I64RotateLeft::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64RotateLeft::action2(Instance& instance,
+                                     Value* stack_pointer) const {
+    const uint64_t value = static_cast<uint64_t>(stack_pointer[-2].i64);
+    const uint64_t shift = static_cast<uint64_t>(stack_pointer[-1].i64) & 63;
+    const int64_t result =
+        static_cast<int64_t>(std::rotl(value, static_cast<int>(shift)));
+
+    TRACE("[{:3}] {}: i64.rotl: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), value, shift, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I64RotateRight::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
