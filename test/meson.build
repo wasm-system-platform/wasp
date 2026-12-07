@@ -24,6 +24,7 @@ test_programs = {
   'bit_and': 'programs/bit_and.c',
   'shift_left': 'programs/shift_left.c',
   'divide': 'programs/divide.c',
+  'load': 'programs/load.c',
 }
 
 program_declarations = ''
