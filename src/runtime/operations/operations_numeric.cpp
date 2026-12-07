@@ -573,6 +573,30 @@ Continuation I32DivideSigned::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32DivideSigned::action2(Instance& instance,
+                                       Value* stack_pointer) const {
+    const int32_t left = stack_pointer[-2].i32;
+    const int32_t right = stack_pointer[-1].i32;
+
+    if (right == 0)
+        return {trap(instance, "i32.div_s: division by zero", addr_),
+                stack_pointer};
+
+    if (left == std::numeric_limits<int32_t>::min() && right == -1)
+        return {trap(instance, "i32.div_s: integer overflow (INT32_MIN / -1)",
+                     addr_),
+                stack_pointer};
+
+    const int32_t result = left / right;
+
+    TRACE("[{:3}] {}: i32.div_s: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), left, right, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I32DivideUnsigned::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
