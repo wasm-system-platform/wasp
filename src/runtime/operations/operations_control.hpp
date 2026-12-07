@@ -40,6 +40,13 @@ public:
                              std::pmr::polymorphic_allocator<std::byte>& arena);
 
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>&) const override {
+        return 0;
+    }
 
 protected:
     Block() = default;

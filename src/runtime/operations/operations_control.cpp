@@ -30,6 +30,12 @@ Continuation Block::action(Instance& instance) {
     return body_->action(instance);
 }
 
+Continuation2 Block::action2(Instance& instance, Value* stack_pointer) const {
+    TRACE("[{:3}] {}: block", instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance));
+    return {body_, stack_pointer};
+}
+
 Collector Block::collect(const grammar::Block& inst, size_t stack_height,
                          const std::vector<FunctionType>& func_types,
                          Operations& targets,
