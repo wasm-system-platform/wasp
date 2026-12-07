@@ -201,7 +201,10 @@ void Builder::skipPlaceholders() {
         }
 
         for (auto branch : placeholder->as<Placeholder>().getBranches()) {
-            branch->as<BranchIf>().setTarget(placeholder->getNext());
+            if (branch->is<Branch>())
+                branch->setNext(placeholder->getNext());
+            else
+                branch->as<BranchIf>().setTarget(placeholder->getNext());
         }
     }
 }

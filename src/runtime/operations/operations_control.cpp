@@ -95,6 +95,8 @@ Continuation Loop::action(Instance& instance) {
 
 Branch::Branch(const grammar::Branch& branch, Operations& targets) {
     next_ = targets[branch.getLabelIdx()];
+    if (next_->is<Builder::Placeholder>())
+        next_->as<Builder::Placeholder>().addBranch(this);
 }
 
 Continuation Branch::action(Instance& instance) {
@@ -115,8 +117,10 @@ Continuation2 Branch::action2(Instance& instance, Value* stack_pointer) const {
 BranchIf::BranchIf(const grammar::BranchIf& br_if, Operations& targets)
     : TaggedOperation<BranchIf>(br_if.getAddress()),
       target_(targets[br_if.getLabelIdx()]) {
-    assert(target_->is<Builder::Placeholder>());
-    target_->as<Builder::Placeholder>().addBranch(this);
+    /* Loops use placeholders that are patched after the body is built. Block
+     * targets are already concrete end markers. */
+    if (target_->is<Builder::Placeholder>())
+        target_->as<Builder::Placeholder>().addBranch(this);
 }
 
 Continuation BranchIf::action(Instance& instance) {
