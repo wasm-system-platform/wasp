@@ -92,6 +92,7 @@ test_programs = {
   'i64_equal_zero': 'programs/i64_equal_zero.c',
   'i64_less_equal_unsigned': 'programs/i64_less_equal_unsigned.c',
   'memory_grow': 'programs/memory_grow.c',
+  'i64_shift_left': 'programs/i64_shift_left.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
