@@ -870,7 +870,8 @@ OperationBase::createFromVec4(const std::array<grammar::Instruction, 4>& vec,
 
         return arena_new<I32LocalSubConstSet>(
             arena, vec[0]->as<grammar::LocalGet>(),
-            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalSet>());
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalSet>(),
+            num_locals, stack_height);
     case I32LocalSubConstTee::OPCODE:
         if (vec[0]->as<grammar::LocalGet>().getIndex() ==
             vec[3]->as<grammar::LocalTee>().getIndex())
