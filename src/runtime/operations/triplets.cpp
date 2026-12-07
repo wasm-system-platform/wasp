@@ -35,4 +35,17 @@ Continuation I32LocalSetConstBranch::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32LocalSetConstBranch::action2(Instance& instance,
+                                              Value* stack_pointer) const {
+    stack_pointer[local_offset_] = immediate_;
+
+    TRACE_VERBOSE(
+        "[{:3}] {}: [i32.const {}, local.set {}, br]: () -> ()",
+        instance.getActiveContext().getEpilogues().size(),
+        instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
+        immediate_, local_offset_);
+
+    return {next_, stack_pointer};
+}
+
 } // namespace runtime::operations

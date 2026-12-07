@@ -706,11 +706,18 @@ OperationBase::createFromVec3(const std::array<grammar::Instruction, 3>& vec,
             arena, vec[0]->as<grammar::LocalGet>(), immediate,
             builder.getNumLocals(), stack_height);
     }
-    case I32LocalSetConstBranch::OPCODE:
-        return arena_new<I32LocalSetConstBranch>(
+    case I32LocalSetConstBranch::OPCODE: {
+        Operation operation = arena_new<I32LocalSetConstBranch>(
             arena, vec[0]->as<grammar::I32Const>(),
             vec[1]->as<grammar::LocalSet>(), vec[2]->as<grammar::Branch>(),
-            targets);
+            targets, builder.getNumLocals(), stack_height);
+
+        if (operation->getNext()->is<Builder::Placeholder>())
+            operation->getNext()->as<Builder::Placeholder>().addBranch(
+                operation);
+
+        return operation;
+    }
     default:
         break;
     }

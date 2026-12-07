@@ -57,17 +57,29 @@ public:
 
     I32LocalSetConstBranch(const grammar::I32Const& immediate,
                            const grammar::LocalSet& set,
-                           const grammar::Branch& branch, Operations& targets)
+                           const grammar::Branch& branch, Operations& targets,
+                           size_t num_locals, size_t stack_height)
         : TaggedOperation<I32LocalSetConstBranch>(immediate.getAddress()),
-          immediate_(immediate.getVal()), local_idx_(set.getIndex()) {
+          immediate_(immediate.getVal()), local_idx_(set.getIndex()),
+          local_offset_(static_cast<int32_t>(set.getIndex()) -
+                        (static_cast<int32_t>(num_locals) +
+                         static_cast<int32_t>(stack_height))) {
         next_ = targets[branch.getLabelIdx()];
     }
 
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return 0;
+    }
 
 private:
     int32_t immediate_;
     uint32_t local_idx_;
+    int32_t local_offset_;
 };
 
 } // namespace runtime::operations
