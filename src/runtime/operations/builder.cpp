@@ -225,12 +225,16 @@ void CollectorBase::add(Operation next) {
 Operation CollectorBase::do_finish() {
     /* `unreachable` and `return` are stack-polymorphic terminators: a block
      * ending in one satisfies any declared result height even though the
-     * linear stack tracker sees no value. The kernel has many such generated
-     * blocks. */
+     * linear stack tracker sees no value. Blocks append their end marker Nop,
+     * so ignore trailing Nops when looking for the terminator. */
+    size_t last = operations_.size();
+    while (last > 0 && dynamic_cast<Nop*>(operations_[last - 1]) != nullptr)
+        --last;
+
     const bool ends_with_terminator =
-        !operations_.empty() &&
-        (dynamic_cast<Unreachable*>(operations_.back()) != nullptr ||
-         dynamic_cast<Return*>(operations_.back()) != nullptr);
+        last > 0 &&
+        (dynamic_cast<Unreachable*>(operations_[last - 1]) != nullptr ||
+         dynamic_cast<Return*>(operations_[last - 1]) != nullptr);
 
     if (target_height_ != stack_height_ && !ends_with_terminator) {
         fmt::println("expected height={}; actual height={}", target_height_,
