@@ -71,6 +71,7 @@ test_programs = {
   'greater_than_signed': 'programs/greater_than_signed.c',
   'i64_extend_i32_signed': 'programs/i64_extend_i32_signed.c',
   'i32_wrap_i64': 'programs/i32_wrap_i64.c',
+  'shift_right_signed': 'programs/shift_right_signed.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
