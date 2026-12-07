@@ -43,6 +43,7 @@ test_programs = {
   'local_add_const_tee': 'programs/local_add_const_tee.c',
   'less_than_unsigned': 'programs/less_than_unsigned.c',
   'load8_unsigned': 'programs/load8_unsigned.c',
+  'store8': 'programs/store8.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
