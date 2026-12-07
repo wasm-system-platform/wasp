@@ -12,13 +12,14 @@ Function::Function(operations::Operation entry, size_t num_params,
 
 Function Function::create(const FunctionType& type,
                           const std::vector<FunctionType>& types,
+                          const std::vector<FunctionType>& function_types,
                           const grammar::Function& func,
                           std::pmr::polymorphic_allocator<std::byte>& arena) {
     size_t num_params = type.getNumParams();
 
-    operations::Builder builder(func.getBody().getInstructions(), types,
-                                type.getNumResults(),
-                                num_params + func.getNumLocals(), arena);
+    operations::Builder builder(
+        func.getBody().getInstructions(), types, type.getNumResults(),
+        num_params + func.getNumLocals(), arena, &function_types);
     operations::Operation body = builder.build();
 
     std::vector<Value> locals(num_params);

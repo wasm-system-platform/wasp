@@ -38,10 +38,11 @@ public:
     Builder(const std::vector<grammar::Instruction>& instructions,
             const std::vector<FunctionType>& func_types,
             std::ptrdiff_t expected_arity, std::size_t num_locals,
-            std::pmr::polymorphic_allocator<std::byte>& arena)
+            std::pmr::polymorphic_allocator<std::byte>& arena,
+            const std::vector<FunctionType>* function_types = nullptr)
         : instructions_(instructions), func_types_(func_types),
           expected_arity_(expected_arity), num_locals_(num_locals),
-          arena_(arena) {}
+          arena_(arena), function_types_(function_types) {}
 
     virtual ~Builder() = default;
 
@@ -61,6 +62,12 @@ public:
     std::vector<Operation>& getTargets() { return targets_; }
     std::pmr::polymorphic_allocator<std::byte>& getArena() const {
         return arena_;
+    }
+
+    const FunctionType& getFunctionType(size_t func_idx) const {
+        assert(function_types_ != nullptr);
+        assert(func_idx < function_types_->size());
+        return (*function_types_)[func_idx];
     }
 
 private:
@@ -85,6 +92,7 @@ private:
     std::vector<Operation> placeholders_;
 
     std::pmr::polymorphic_allocator<std::byte>& arena_;
+    const std::vector<FunctionType>* function_types_;
 };
 
 class CollectorBase {

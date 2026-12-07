@@ -344,8 +344,8 @@ private:
 
 class Call : public TaggedOperation<Call> {
 public:
-    Call(const grammar::Call& call);
-    Call(uint32_t func_idx, size_t addr);
+    Call(const grammar::Call& call, std::ptrdiff_t stack_effect = 0);
+    Call(uint32_t func_idx, size_t addr, std::ptrdiff_t stack_effect = 0);
 
     Continuation action(Instance& instance) override;
     Continuation2 action2(Instance& instance,
@@ -353,7 +353,7 @@ public:
 
     std::ptrdiff_t
     getStackEffect(const std::vector<FunctionType>& func_types) const override {
-        return func_types[func_idx_].getStackEffect();
+        return stack_effect_;
     }
 
 private:
@@ -370,6 +370,7 @@ private:
     };
 
     uint32_t func_idx_;
+    std::ptrdiff_t stack_effect_;
     Epilogue epilogue_;
 
     friend class LocalAddConstCall;

@@ -31,6 +31,7 @@ public:
 
     static Function create(const FunctionType& type,
                            const std::vector<FunctionType>& types,
+                           const std::vector<FunctionType>& function_types,
                            const grammar::Function& func,
                            std::pmr::polymorphic_allocator<std::byte>& arena);
 

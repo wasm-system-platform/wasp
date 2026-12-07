@@ -219,14 +219,36 @@ Expected<std::vector<Function>> GlobalState::createFunctions(
             "size of type indices does not match size of functions ({} != {})",
             type_indices.size(), functions.size())));
 
+    /* Calls refer to functions by function index, not by type index. Build the
+     * index-to-type map used for call stack effects. */
+    std::vector<FunctionType> function_types;
+    function_types.reserve(import_section.getFunctionImports().size() +
+                           functions.size());
+
+    for (const auto& func : import_section.getFunctionImports()) {
+        Expected<FunctionType> type_exp =
+            type_section.getFunctionType(func.getTypeIdx());
+        if (!type_exp)
+            return Unexpected(PROPAGATE(type_exp));
+        function_types.push_back(*type_exp);
+    }
+
+    for (uint32_t type_idx : type_indices) {
+        Expected<FunctionType> type_exp =
+            type_section.getFunctionType(type_idx);
+        if (!type_exp)
+            return Unexpected(PROPAGATE(type_exp));
+        function_types.push_back(*type_exp);
+    }
+
     for (size_t i = 0; i < functions.size(); ++i) {
         Expected<FunctionType> type_exp =
             type_section.getFunctionType(type_indices[i]);
         if (!type_exp)
             return Unexpected(PROPAGATE(type_exp));
 
-        funcs.push_back(
-            Function::create(*type_exp, func_types, functions[i], arena));
+        funcs.push_back(Function::create(*type_exp, func_types, function_types,
+                                         functions[i], arena));
     }
 
     // printStats();

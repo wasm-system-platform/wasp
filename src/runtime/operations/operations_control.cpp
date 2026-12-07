@@ -156,11 +156,11 @@ Continuation BranchTable::action(Instance& instance) {
     return target;
 }
 
-Call::Call(const grammar::Call& call)
-    : Call(call.getFuncIdx(), call.getAddress()) {}
-Call::Call(uint32_t func_idx, size_t addr)
+Call::Call(const grammar::Call& call, std::ptrdiff_t stack_effect)
+    : Call(call.getFuncIdx(), call.getAddress(), stack_effect) {}
+Call::Call(uint32_t func_idx, size_t addr, std::ptrdiff_t stack_effect)
     : TaggedOperation<Call>(addr), func_idx_(func_idx),
-      epilogue_(func_idx, addr) {
+      stack_effect_(stack_effect), epilogue_(func_idx, addr) {
     next_ = &epilogue_;
 }
 

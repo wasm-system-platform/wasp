@@ -39,7 +39,7 @@ Continuation2 LocalAddConstCall::action2(Instance& instance,
 
 std::ptrdiff_t LocalAddConstCall::getStackEffect(
     const std::vector<FunctionType>& func_types) const {
-    return func_types[func_idx_].getStackEffect() + 1;
+    return stack_effect_ + 1;
 }
 
 Continuation LocalSubConstCall::action(Instance& instance) {
@@ -74,7 +74,7 @@ Continuation2 LocalSubConstCall::action2(Instance& instance,
 
 std::ptrdiff_t LocalSubConstCall::getStackEffect(
     const std::vector<FunctionType>& func_types) const {
-    return func_types[func_idx_].getStackEffect() + 1;
+    return stack_effect_ + 1;
 }
 
 Continuation2 I32LocalSubConstTee::action2(Instance& instance,

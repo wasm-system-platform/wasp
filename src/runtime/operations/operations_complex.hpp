@@ -12,13 +12,14 @@ public:
     LocalAddConstCall(const grammar::LocalGet& get,
                       const grammar::I32Const& immediate,
                       const grammar::Call& call, size_t num_locals,
-                      size_t stack_height)
+                      size_t stack_height, std::ptrdiff_t stack_effect)
         : TaggedOperation<LocalAddConstCall>(get.getAddress()),
           local_idx_(get.getIndex()),
           local_offset_(static_cast<int32_t>(get.getIndex()) -
                         (static_cast<int32_t>(num_locals) +
                          static_cast<int32_t>(stack_height))),
           immediate_(immediate.getVal()), func_idx_(call.getFuncIdx()),
+          stack_effect_(stack_effect),
           epilogue_(call.getFuncIdx(), call.getAddress()) {
         next_ = &epilogue_;
     }
@@ -35,6 +36,7 @@ private:
     int32_t local_offset_;
     int32_t immediate_;
     uint32_t func_idx_;
+    std::ptrdiff_t stack_effect_;
     Call::Epilogue epilogue_;
 };
 
@@ -127,13 +129,14 @@ public:
     LocalSubConstCall(const grammar::LocalGet& get,
                       const grammar::I32Const& immediate,
                       const grammar::Call& call, size_t num_locals,
-                      size_t stack_height)
+                      size_t stack_height, std::ptrdiff_t stack_effect)
         : TaggedOperation<LocalSubConstCall>(get.getAddress()),
           local_idx_(get.getIndex()),
           local_offset_(static_cast<int32_t>(get.getIndex()) -
                         (static_cast<int32_t>(num_locals) +
                          static_cast<int32_t>(stack_height))),
           immediate_(immediate.getVal()), func_idx_(call.getFuncIdx()),
+          stack_effect_(stack_effect),
           epilogue_(call.getFuncIdx(), call.getAddress()) {
         next_ = &epilogue_;
     }
@@ -150,6 +153,7 @@ private:
     int32_t local_offset_;
     int32_t immediate_;
     uint32_t func_idx_;
+    std::ptrdiff_t stack_effect_;
     Call::Epilogue epilogue_;
 };
 
