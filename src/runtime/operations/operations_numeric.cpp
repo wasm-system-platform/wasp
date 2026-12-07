@@ -202,6 +202,20 @@ Continuation I32GreaterThanUnsigned::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32GreaterThanUnsigned::action2(Instance& instance,
+                                              Value* stack_pointer) const {
+    const uint32_t left = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t right = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const int32_t result = (left > right) ? 1 : 0;
+
+    TRACE("[{:3}] {}: i32.gt_u: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), left, right, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I32LessEqualSigned::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
