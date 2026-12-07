@@ -1794,6 +1794,18 @@ Continuation2 I32Extend16Signed::action2(Instance& instance,
     return {next_, stack_pointer};
 }
 
+Continuation2 I64Extend32Signed::action2(Instance& instance,
+                                         Value* stack_pointer) const {
+    const int64_t result = static_cast<int32_t>(stack_pointer[-1].i64);
+
+    TRACE("[{:3}] {}: i64.extend32_s: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), stack_pointer[-1].i64, result);
+
+    stack_pointer[-1] = result;
+    return {next_, stack_pointer};
+}
+
 Continuation I64Extend8Signed::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
