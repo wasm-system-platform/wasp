@@ -1448,6 +1448,29 @@ Continuation I64RemainderSigned::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64RemainderSigned::action2(Instance& instance,
+                                          Value* stack_pointer) const {
+    const int64_t left = stack_pointer[-2].i64;
+    const int64_t right = stack_pointer[-1].i64;
+
+    if (right == 0)
+        return {trap(instance, "i64.rem_s: division by zero", addr_),
+                stack_pointer};
+
+    int64_t result;
+    if (left == std::numeric_limits<int64_t>::min() && right == -1)
+        result = 0;
+    else
+        result = left % right;
+
+    TRACE("[{:3}] {}: i64.rem_s: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), left, right, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I64RemainderUnsigned::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
