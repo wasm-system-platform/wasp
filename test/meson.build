@@ -22,6 +22,7 @@ test_programs = {
   'sub': 'programs/sub.c',
   'less_than': 'programs/less_than.c',
   'bit_and': 'programs/bit_and.c',
+  'shift_left': 'programs/shift_left.c',
 }
 
 program_declarations = ''
