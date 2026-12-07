@@ -80,6 +80,7 @@ test_programs = {
   'i64_less_equal_signed': 'programs/i64_less_equal_signed.c',
   'i64_store32': 'programs/i64_store32.c',
   'i64_not_equal': 'programs/i64_not_equal.c',
+  'i64_extend_i32_unsigned': 'programs/i64_extend_i32_unsigned.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
