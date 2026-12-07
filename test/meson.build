@@ -34,6 +34,7 @@ test_programs = {
   'memory_fill': 'programs/memory_fill.c',
   'global_get': 'programs/global_get.c',
   'local_add_const_call': 'programs/local_add_const_call.c',
+  'call_type_index': 'programs/call_type_index.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
