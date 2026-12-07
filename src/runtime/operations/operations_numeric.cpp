@@ -1414,6 +1414,18 @@ Continuation I32WrapI64::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32WrapI64::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    const int32_t result = static_cast<int32_t>(stack_pointer[-1].i64);
+
+    TRACE("[{:3}] {}: i32.wrap_i64: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), stack_pointer[-1].i64, result);
+
+    stack_pointer[-1] = result;
+    return {next_, stack_pointer};
+}
+
 Continuation I64ExtendI32Signed::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
