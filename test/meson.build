@@ -12,6 +12,11 @@ wasm_cflags = [
   '-Wl,-z,stack-size=8388608'
 ]
 
+# Optional per-program WebAssembly flags, appended after wasm_cflags.
+test_program_wasm_flags = {
+  'explicit_return': ['-O0'],
+}
+
 # Every C program is compiled both to WebAssembly and natively. The native
 # `main` is renamed so that all programs can be linked into one test binary
 # without conflicting with each other or with gtest_main.
@@ -51,6 +56,7 @@ test_programs = {
   'bit_or': 'programs/bit_or.c',
   'local_add_const_tee_to': 'programs/local_add_const_tee_to.c',
   'memory_copy': 'programs/memory_copy.c',
+  'explicit_return': 'programs/explicit_return.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
@@ -74,11 +80,16 @@ foreach name, source : trap_programs
 endforeach
 
 foreach name, source : test_programs
+  extra_wasm_cflags = []
+  if name in test_program_wasm_flags
+    extra_wasm_cflags = test_program_wasm_flags[name]
+  endif
+
   program_targets += custom_target(
     name + '_wasm',
     input: files(source),
     output: name + '.wasm',
-    command: [wasm_cc, wasm_cflags, '-o', '@OUTPUT@', '@INPUT@'],
+    command: [wasm_cc, wasm_cflags, extra_wasm_cflags, '-o', '@OUTPUT@', '@INPUT@'],
     build_by_default: true,
   )
 
