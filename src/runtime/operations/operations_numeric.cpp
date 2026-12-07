@@ -794,6 +794,19 @@ Continuation I32CountTrailingZeros::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32CountTrailingZeros::action2(Instance& instance,
+                                             Value* stack_pointer) const {
+    const uint32_t value = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const int32_t result = std::countr_zero(value);
+
+    TRACE("[{:3}] {}: i32.ctz: ({}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), value, result);
+
+    stack_pointer[-1] = result;
+    return {next_, stack_pointer};
+}
+
 Continuation I32PopCount::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
