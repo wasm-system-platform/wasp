@@ -18,6 +18,7 @@ wasm_cflags = [
 test_programs = {
   'ackermann': 'programs/ackermann.c',
   'smoke': 'programs/smoke.c',
+  'mul': 'programs/mul.c',
 }
 
 program_declarations = ''
