@@ -38,6 +38,7 @@ test_programs = {
   'br_if_block': 'programs/br_if_block.c',
   'local_set_const_branch': 'programs/local_set_const_branch.c',
   'drop': 'programs/drop.c',
+  'greater_equal_unsigned': 'programs/greater_equal_unsigned.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
