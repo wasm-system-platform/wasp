@@ -50,6 +50,7 @@ test_programs = {
   'local_add_const': 'programs/local_add_const.c',
   'bit_or': 'programs/bit_or.c',
   'local_add_const_tee_to': 'programs/local_add_const_tee_to.c',
+  'memory_copy': 'programs/memory_copy.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
