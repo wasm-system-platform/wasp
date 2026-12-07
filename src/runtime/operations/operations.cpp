@@ -1555,6 +1555,33 @@ Continuation I64Load16Signed::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64Load16Signed::action2(Instance& instance,
+                                       Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    int16_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {trap(instance, "i64.load16_s out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i64.load16_s virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i64.load16_s {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = static_cast<int64_t>(value);
+    return {next_, stack_pointer};
+}
+
 I64Load16Unsigned::I64Load16Unsigned(
     const grammar::I64Load16Unsigned& i64_load16_u)
     : offset_(i64_load16_u.getOffset()), align_(i64_load16_u.getAlign()) {}
