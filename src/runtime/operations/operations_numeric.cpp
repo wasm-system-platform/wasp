@@ -1174,6 +1174,21 @@ Continuation I32RotateLeft::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32RotateLeft::action2(Instance& instance,
+                                     Value* stack_pointer) const {
+    const uint32_t value = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t shift = static_cast<uint32_t>(stack_pointer[-1].i32) & 31;
+    const int32_t result =
+        static_cast<int32_t>(std::rotl(value, static_cast<int>(shift)));
+
+    TRACE("[{:3}] {}: i32.rotl: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), value, shift, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I32RotateRight::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 

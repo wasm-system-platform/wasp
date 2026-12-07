@@ -604,6 +604,13 @@ public:
 class I32RotateLeft : public TaggedOperation<I32RotateLeft> {
 public:
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return -1;
+    }
 };
 
 class I32RotateRight : public TaggedOperation<I32RotateRight> {
