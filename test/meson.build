@@ -35,6 +35,7 @@ test_programs = {
   'global_get': 'programs/global_get.c',
   'local_add_const_call': 'programs/local_add_const_call.c',
   'call_type_index': 'programs/call_type_index.c',
+  'br_if_block': 'programs/br_if_block.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
