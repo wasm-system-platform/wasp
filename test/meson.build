@@ -44,6 +44,7 @@ test_programs = {
   'less_than_unsigned': 'programs/less_than_unsigned.c',
   'load8_unsigned': 'programs/load8_unsigned.c',
   'store8': 'programs/store8.c',
+  'greater_than_unsigned': 'programs/greater_than_unsigned.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
