@@ -20,6 +20,7 @@ test_programs = {
   'smoke': 'programs/smoke.c',
   'mul': 'programs/mul.c',
   'sub': 'programs/sub.c',
+  'less_than': 'programs/less_than.c',
 }
 
 program_declarations = ''
