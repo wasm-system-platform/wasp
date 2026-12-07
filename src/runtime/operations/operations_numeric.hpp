@@ -217,6 +217,13 @@ public:
 class I64EqualZero : public TaggedOperation<I64EqualZero> {
 public:
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return 0;
+    }
 };
 
 class I64Equal : public TaggedOperation<I64Equal> {

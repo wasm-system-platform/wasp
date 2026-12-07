@@ -341,6 +341,19 @@ Continuation I64EqualZero::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64EqualZero::action2(Instance& instance,
+                                    Value* stack_pointer) const {
+    const int64_t value = stack_pointer[-1].i64;
+    const int32_t result = (value == 0) ? 1 : 0;
+
+    TRACE("[{:3}] {}: i64.eqz: ({}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), value, result);
+
+    stack_pointer[-1] = result;
+    return {next_, stack_pointer};
+}
+
 Continuation I64Equal::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
