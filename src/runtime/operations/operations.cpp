@@ -814,7 +814,8 @@ OperationBase::createFromVec4(const std::array<grammar::Instruction, 4>& vec,
     case LocalAddConstCall::OPCODE:
         return arena_new<LocalAddConstCall>(
             arena, vec[0]->as<grammar::LocalGet>(),
-            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::Call>());
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::Call>(),
+            num_locals, stack_height);
     case I32LocalAddConst::OPCODE:
         if (vec[0]->as<grammar::LocalGet>().getIndex() ==
             vec[3]->as<grammar::LocalSet>().getIndex())

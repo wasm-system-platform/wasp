@@ -18,6 +18,30 @@ Continuation LocalAddConstCall::action(Instance& instance) {
     return func.enterFrame(ctxt);
 }
 
+Continuation2 LocalAddConstCall::action2(Instance& instance,
+                                         Value* stack_pointer) const {
+    const uint32_t value =
+        static_cast<uint32_t>(stack_pointer[local_offset_].i32);
+    stack_pointer[0] = static_cast<int32_t>(value + immediate_);
+
+    TRACE_VERBOSE(
+        "[{:3}] {}: [local.get {}, i32.const {}, i32.add, call {}]: () -> "
+        "({})",
+        instance.getActiveContext().getEpilogues().size(),
+        instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
+        local_offset_, immediate_, func_idx_, stack_pointer[0].i32);
+
+    instance.getActiveContext().getEpilogues().push(next_);
+
+    Function& func = instance.getGlobalState().getFunction(func_idx_);
+    return {func.getEntry(), func.enterFrame2(stack_pointer + 1)};
+}
+
+std::ptrdiff_t LocalAddConstCall::getStackEffect(
+    const std::vector<FunctionType>& func_types) const {
+    return func_types[func_idx_].getStackEffect() + 1;
+}
+
 Continuation LocalSubConstCall::action(Instance& instance) {
     Context& ctxt = instance.getActiveContext();
 
