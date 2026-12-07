@@ -18,6 +18,7 @@ test_program_wasm_flags = {
   'i32_wrap_i64': ['-O0'],
   'i64_less_equal_signed': ['-O0'],
   'i64_not_equal': ['-O0'],
+  'i64_greater_equal_signed': ['-O0'],
 }
 
 # Every C program is compiled both to WebAssembly and natively. The native
@@ -84,6 +85,7 @@ test_programs = {
   'load16_unsigned': 'programs/load16_unsigned.c',
   'i32_extend16_signed': 'programs/i32_extend16_signed.c',
   'store16': 'programs/store16.c',
+  'i64_greater_equal_signed': 'programs/i64_greater_equal_signed.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
