@@ -87,6 +87,7 @@ test_programs = {
   'store16': 'programs/store16.c',
   'i64_greater_equal_signed': 'programs/i64_greater_equal_signed.c',
   'load16_signed': 'programs/load16_signed.c',
+  'i64_equal_zero': 'programs/i64_equal_zero.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
