@@ -58,6 +58,7 @@ test_programs = {
   'memory_copy': 'programs/memory_copy.c',
   'explicit_return': 'programs/explicit_return.c',
   'i64_load': 'programs/i64_load.c',
+  'i64_store': 'programs/i64_store.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
