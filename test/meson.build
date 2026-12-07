@@ -74,6 +74,7 @@ test_programs = {
   'shift_right_signed': 'programs/shift_right_signed.c',
   'greater_equal_signed': 'programs/greater_equal_signed.c',
   'bit_xor': 'programs/bit_xor.c',
+  'i64_load32_signed': 'programs/i64_load32_signed.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
