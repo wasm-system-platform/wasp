@@ -1883,6 +1883,46 @@ Continuation MemoryFill::action(Instance& instance) {
     return next_;
 };
 
+Continuation2 MemoryFill::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    const uint32_t dst_offset = static_cast<uint32_t>(stack_pointer[-3].i32);
+    const int32_t value = stack_pointer[-2].i32;
+    const uint32_t count = static_cast<uint32_t>(stack_pointer[-1].i32);
+
+    if (dst_offset<VIRT_MEMORY&& static_cast<uint64_t>(dst_offset) + count>
+            VIRT_MEMORY) {
+        return {trap(instance,
+                     fmt::format("memory.fill crosses into invalid memory "
+                                 "region: dst=0x{:x} count={}",
+                                 dst_offset, count),
+                     addr_),
+                stack_pointer};
+    }
+
+    if (dst_offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.fill(dst_offset, static_cast<uint8_t>(value), count))
+            return {
+                trap(instance,
+                     fmt::format("memory.fill out of bounds memory address: "
+                                 "dst=0x{:x} count={}",
+                                 dst_offset, count),
+                     addr_),
+                stack_pointer};
+    } else {
+        return {trap(instance,
+                     "memory.fill virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: memory.fill dst=0x{:x} value={} count={}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), dst_offset, value, count);
+
+    return {next_, stack_pointer - 3};
+}
+
 /******************************/
 /* Atomic Memory Instructions */
 /******************************/
