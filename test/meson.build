@@ -21,6 +21,7 @@ test_program_wasm_flags = {
   'i64_greater_equal_signed': ['-O0'],
   'i64_less_equal_unsigned': ['-O0'],
   'less_equal_signed': ['-O0'],
+  'i64_greater_than_signed': ['-O0'],
   'memory_grow': ['-Wl,--max-memory=8585216'],
 }
 
@@ -97,6 +98,7 @@ test_programs = {
   'i64_greater_than_unsigned': 'programs/i64_greater_than_unsigned.c',
   'i64_less_than_unsigned': 'programs/i64_less_than_unsigned.c',
   'less_equal_signed': 'programs/less_equal_signed.c',
+  'i64_greater_than_signed': 'programs/i64_greater_than_signed.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
