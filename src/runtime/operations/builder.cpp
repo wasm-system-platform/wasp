@@ -220,11 +220,18 @@ void CollectorBase::add(Operation next) {
 }
 
 Operation CollectorBase::do_finish() {
-    if (target_height_ != stack_height_) {
+    /* `unreachable` is stack-polymorphic: a block ending in it satisfies any
+     * declared result height even though the linear stack tracker sees no
+     * value. The kernel has many such generated functions. */
+    const bool ends_with_unreachable =
+        !operations_.empty() &&
+        dynamic_cast<Unreachable*>(operations_.back()) != nullptr;
+
+    if (target_height_ != stack_height_ && !ends_with_unreachable) {
         fmt::println("expected height={}; actual height={}", target_height_,
                      stack_height_);
     }
-    assert(target_height_ == stack_height_);
+    assert(target_height_ == stack_height_ || ends_with_unreachable);
 
     for (size_t i = 0; i + 1 < operations_.size(); ++i) {
         if (operations_[i]->is<Branch>() ||

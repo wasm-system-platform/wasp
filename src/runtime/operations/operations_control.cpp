@@ -16,6 +16,16 @@ Continuation Unreachable::action(Instance& instance) {
     return trap(instance, "unreachable instruction reached", addr_);
 }
 
+Continuation2 Unreachable::action2(Instance& instance,
+                                   Value* stack_pointer) const {
+    TRACE("[{:3}] {}: unreachable",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance));
+
+    return {trap(instance, "unreachable instruction reached", addr_),
+            stack_pointer};
+}
+
 Continuation Block::action(Instance& instance) {
     return body_->action(instance);
 }
