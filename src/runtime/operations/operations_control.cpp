@@ -97,6 +97,15 @@ Continuation Branch::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 Branch::action2(Instance& instance, Value* stack_pointer) const {
+    TRACE("[{:3}] {}: br --> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance),
+          next_ ? next_->getFormattedAddress(instance) : "end");
+
+    return {next_, stack_pointer};
+}
+
 BranchIf::BranchIf(const grammar::BranchIf& br_if, Operations& targets)
     : TaggedOperation<BranchIf>(br_if.getAddress()),
       target_(targets[br_if.getLabelIdx()]) {
