@@ -15,7 +15,13 @@ public:
                          static_cast<int32_t>(stack_height))),
           immediate_(immediate.getVal()) {}
 
-    // Continuation2 action2(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t
+    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+        return 1;
+    }
 
 private:
     int32_t local_offset_;

@@ -3,6 +3,21 @@
 
 namespace runtime::operations {
 
+Continuation2 I32LocalAddConstPush::action2(Instance& instance,
+                                            Value* stack_pointer) const {
+    const uint32_t value =
+        static_cast<uint32_t>(stack_pointer[local_offset_].i32);
+    stack_pointer[0] = static_cast<int32_t>(value + immediate_);
+
+    TRACE_VERBOSE(
+        "[{:3}] {}: [local.get {}, i32.const {}, i32.add]: () -> ({})",
+        instance.getActiveContext().getEpilogues().size(),
+        instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
+        local_offset_, immediate_, stack_pointer[0].i32);
+
+    return {next_, stack_pointer + 1};
+}
+
 Continuation2 I32LocalIncrementPush::action2(Instance& instance,
                                              Value* stack_pointer) const {
     stack_pointer[0] = stack_pointer[local_offset_] + 1;
