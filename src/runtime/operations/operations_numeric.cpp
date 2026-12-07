@@ -1073,6 +1073,19 @@ Continuation I64Mul::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64Mul::action2(Instance& instance, Value* stack_pointer) const {
+    const uint64_t left = static_cast<uint64_t>(stack_pointer[-2].i64);
+    const uint64_t right = static_cast<uint64_t>(stack_pointer[-1].i64);
+    const int64_t result = static_cast<int64_t>(left * right);
+
+    TRACE("[{:3}] {}: i64.mul: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), left, right, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I64DivideSigned::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
