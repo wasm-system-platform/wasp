@@ -8,6 +8,8 @@
 #include "util/error_handling.hpp"
 #include "util/hash.hpp"
 
+namespace grammar {
+
 /******************/
 /* Reference Type */
 /******************/
@@ -71,43 +73,13 @@ private:
     std::vector<ValueType> value_types_;
 };
 
-template <> struct std::hash<ExpectedType> {
-    size_t operator()(const ExpectedType& expected_type) const noexcept {
-        size_t seed = 0;
-        for (const auto& value_type : expected_type.getValueTypes()) {
-            hash_combine(seed, value_type.getType());
-        }
-        return seed;
-    }
-};
-
 struct FunctionType {
 public:
-    static const FunctionType& Empty();         // () -> ()
-    static const FunctionType& ConsumerI32();   // (i32) -> ()
-    static const FunctionType& ConsumerI32x2(); // (i32, i32) -> ()
-    static const FunctionType& ConsumerI32x3(); // (i32, i32, i32) -> ()
-    static const FunctionType& Producer();      // () -> (i32)
-    static const FunctionType& I64Producer();   // () -> (i64)
-    static const FunctionType& ProducerI32();   // (i32) -> (i32)
-    static const FunctionType& ProducerI32x2(); // (i32, i32) -> (i32)
-    static const FunctionType&
-    I32Producer_I32_I32_I32(); // (i32, i32, i32) -> (i32)
-    static const FunctionType&
-    ProducerI32_I32_I32_I32(); // (i32, i32, i32, i32) -> (i32)
-    static const FunctionType&
-    ProducerI32_I32_I32_I32_I32_I32(); // (i32, i32, i32, i32, i32, i32) ->
-                                       // (i32)
-    static const FunctionType&
-    ProducerI32x7(); // (i32, i32, i32, i32, i32, i32, i32) -> (i32)
-    static const FunctionType&
-    ProducerI32x8(); // (i32, i32, i32, i32, i32, i32, i32) -> (i32)
-
     static Expected<FunctionType> parse(ByteCursor& in);
 
     const ExpectedType& getParamTypes() const { return param_types_; }
-    const ExpectedType& getExpectedTypes() const { return result_types_; }
-    size_t getSignature() const;
+
+    const ExpectedType& getResultTypes() const { return result_types_; }
 
     std::string toString() const;
 
@@ -129,16 +101,6 @@ private:
 
     FunctionType(const ExpectedType& param_types,
                  const ExpectedType& result_types);
-};
-
-template <> struct std::hash<FunctionType> {
-    size_t operator()(const FunctionType& func_type) const noexcept {
-        size_t seed = 0;
-        hash_combine(seed, func_type.getExpectedTypes());
-        hash_combine(seed, 0xCAFED00D);
-        hash_combine(seed, func_type.getParamTypes());
-        return seed;
-    }
 };
 
 /**********/
@@ -209,3 +171,5 @@ private:
     GlobalType(ValueType&& val_type, bool is_mutable)
         : ValueType(std::move(val_type)), is_mutable_(is_mutable) {}
 };
+
+} // namespace grammar

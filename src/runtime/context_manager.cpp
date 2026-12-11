@@ -21,8 +21,8 @@ Context& ContextManager::createEmpty() {
 
 Errno ContextManager::createTrampoline(Kernel& kernel, uint32_t entry_func_idx,
                                        int32_t param1, uint32_t& out_id) {
-    static const size_t entry_signature =
-        std::hash<FunctionType>()(FunctionType::ConsumerI32());
+    constexpr auto entry_signature = Function::Signature<void(int32_t)>();
+
     static const std::unique_ptr<operations::CallIndirect> trampoline =
         std::make_unique<operations::CallIndirect>(entry_signature);
 

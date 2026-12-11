@@ -24,7 +24,7 @@ using hw::mem::VIRT_MEMORY;
 /*
 Operation
 OperationBase::create(const std::vector<grammar::Instruction>& instructions,
-                      const std::vector<FunctionType>& func_types,
+                      const std::vector<grammar::FunctionType>& func_types,
                       std::ptrdiff_t expected_arity, std::size_t num_locals,
                       std::pmr::polymorphic_allocator<std::byte>& arena) {
     std::vector<std::tuple<Collector, size_t>> collectors;
@@ -115,7 +115,7 @@ bool OperationBase::isNested(const grammar::Instruction& inst) {
 /*
 std::array<OperationBase::Collector, 2> OperationBase::createCollectors(
     const grammar::Instruction& inst, size_t stack_height,
-    const std::vector<FunctionType>& func_types, Operations& targets,
+    const std::vector<grammar::FunctionType>& func_types, Operations& targets,
     std::pmr::polymorphic_allocator<std::byte>& arena) {
     if (inst->is<grammar::Block>()) {
         return {Block::collect(inst->as<grammar::Block>(), stack_height,
@@ -148,7 +148,8 @@ std::array<OperationBase::Collector, 2> OperationBase::createCollectors(
 
 Operation OperationBase::create(const grammar::Instruction& inst,
                                 size_t stack_height, Builder& builder) {
-    const std::vector<FunctionType>& func_types = builder.getFuncTypes();
+    const std::vector<grammar::FunctionType>& func_types =
+        builder.getFuncTypes();
     size_t num_locals = builder.getNumLocals();
     std::pmr::polymorphic_allocator<std::byte>& arena = builder.getArena();
 

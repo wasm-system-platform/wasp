@@ -183,8 +183,10 @@ operations::Continuation Signal::action(Instance& instance) {
     }
 
     /* Handler must be of type (i32) -> (). */
+    constexpr auto signature = Function::Signature<void(int32_t signum)>();
+
     Function& func = functions[indirections[handler_idx]];
-    if (func.getSignature() != FunctionType::ConsumerI32().getSignature()) {
+    if (func.getSignature() != signature) {
         kernel_ctxt.pushI32(std::to_underlying(Errno::invalid));
         fmt::println("wrong signature");
         return nullptr;

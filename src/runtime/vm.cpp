@@ -20,7 +20,7 @@ GlobalInstances::create(const grammar::Module& module,
         std::vector<operations::Operation> containers;
 
         Context dummy_context(0);
-        std::vector<FunctionType> dummy_types;
+        std::vector<grammar::FunctionType> dummy_types;
         operations::Builder builder(global.getInstructions(), dummy_types, 1, 0,
                                     arena);
         operations::Operation operation = builder.build();
@@ -182,7 +182,7 @@ Expected<std::vector<Function>> GlobalState::createFunctions(
     const grammar::CodeSection& code_section = module.getCodeSection();
 
     std::vector<Function> funcs;
-    const std::vector<FunctionType>& func_types =
+    const std::vector<grammar::FunctionType>& func_types =
         type_section.getFunctionTypes();
 
     for (const auto& func : import_section.getFunctionImports()) {
@@ -196,7 +196,7 @@ Expected<std::vector<Function>> GlobalState::createFunctions(
 
         Function& import = it->second;
 
-        Expected<FunctionType> type_exp =
+        Expected<grammar::FunctionType> type_exp =
             type_section.getFunctionType(func.getTypeIdx());
         if (!type_exp)
             return Unexpected(PROPAGATE(type_exp));
@@ -221,12 +221,12 @@ Expected<std::vector<Function>> GlobalState::createFunctions(
 
     /* Calls refer to functions by function index, not by type index. Build the
      * index-to-type map used for call stack effects. */
-    std::vector<FunctionType> function_types;
+    std::vector<grammar::FunctionType> function_types;
     function_types.reserve(import_section.getFunctionImports().size() +
                            functions.size());
 
     for (const auto& func : import_section.getFunctionImports()) {
-        Expected<FunctionType> type_exp =
+        Expected<grammar::FunctionType> type_exp =
             type_section.getFunctionType(func.getTypeIdx());
         if (!type_exp)
             return Unexpected(PROPAGATE(type_exp));
@@ -234,7 +234,7 @@ Expected<std::vector<Function>> GlobalState::createFunctions(
     }
 
     for (uint32_t type_idx : type_indices) {
-        Expected<FunctionType> type_exp =
+        Expected<grammar::FunctionType> type_exp =
             type_section.getFunctionType(type_idx);
         if (!type_exp)
             return Unexpected(PROPAGATE(type_exp));
@@ -242,7 +242,7 @@ Expected<std::vector<Function>> GlobalState::createFunctions(
     }
 
     for (size_t i = 0; i < functions.size(); ++i) {
-        Expected<FunctionType> type_exp =
+        Expected<grammar::FunctionType> type_exp =
             type_section.getFunctionType(type_indices[i]);
         if (!type_exp)
             return Unexpected(PROPAGATE(type_exp));
@@ -298,7 +298,7 @@ GlobalState::createMemory(const grammar::Module& module,
     if (mem_imports.size() > 1)
         return Unexpected(ERROR("multi memory is currently not supported"));
 
-    const MemoryType& type = mem_imports[0].getMemoryType();
+    const grammar::MemoryType& type = mem_imports[0].getMemoryType();
 
     const uint32_t init = type.getInitial();
     if (init > UINT16_MAX)
@@ -326,7 +326,7 @@ GlobalState::createMemory(const grammar::Module& module,
 
         std::vector<operations::Operation> targets;
         Context dummy_context(0);
-        std::vector<FunctionType> dummy_types;
+        std::vector<grammar::FunctionType> dummy_types;
         operations::Builder builder(offset_expr.getInstructions(), dummy_types,
                                     1, 0, arena);
         operations::Operation offset_op = builder.build();
@@ -357,7 +357,7 @@ GlobalState::createMemory(const grammar::Module& module,
 Expected<int32_t> GlobalState::evaluateExpressionI32(
     const grammar::Expression& expression,
     std::pmr::polymorphic_allocator<std::byte>& arena) {
-    std::vector<FunctionType> dummy_types;
+    std::vector<grammar::FunctionType> dummy_types;
     std::vector<operations::Operation> targets;
 
     operations::Builder builder(expression.getInstructions(), dummy_types, 1, 0,

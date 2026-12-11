@@ -28,8 +28,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override;
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override;
 
 private:
     uint32_t local_idx_;
@@ -62,8 +62,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 0;
     }
 
@@ -99,8 +99,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 0;
     }
 
@@ -134,8 +134,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 1;
     }
 
@@ -171,8 +171,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 1;
     }
 
@@ -207,8 +207,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override;
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override;
 
 private:
     uint32_t local_idx_;
@@ -241,8 +241,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 0;
     }
 
@@ -278,8 +278,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 0;
     }
 
@@ -313,8 +313,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 1;
     }
 
@@ -350,8 +350,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 1;
     }
 

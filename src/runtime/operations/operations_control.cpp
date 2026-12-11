@@ -37,7 +37,7 @@ Continuation2 Block::action2(Instance& instance, Value* stack_pointer) const {
 }
 
 Collector Block::collect(const grammar::Block& inst, size_t stack_height,
-                         const std::vector<FunctionType>& func_types,
+                         const std::vector<grammar::FunctionType>& func_types,
                          Operations& targets,
                          std::pmr::polymorphic_allocator<std::byte>& arena) {
     class Constructor : public Block {
@@ -207,7 +207,7 @@ Continuation2 Call::action2(Instance& instance, Value* stack_pointer) const {
 
     Function& func = instance.getGlobalState().getFunction(func_idx_);
     context.getEpilogues().push(next_);
-    return {func.getEntry(), func.enterFrame2(stack_pointer)};
+    return func.enterFrame2(stack_pointer);
 }
 
 Call::Epilogue::Epilogue(uint32_t func_idx, size_t addr)
@@ -236,9 +236,10 @@ Continuation2 Call::Epilogue::action2(Instance& instance,
 }
 
 CallIndirect::CallIndirect(const grammar::CallIndirect& call_indirect,
-                           const std::vector<FunctionType>& func_types)
+                           const std::vector<grammar::FunctionType>& func_types)
     : TaggedOperation<CallIndirect>(call_indirect.getAddress()),
-      signature_(func_types[call_indirect.getTypeIdx()].getSignature()),
+      signature_(
+          Function::signatureFromType(func_types[call_indirect.getTypeIdx()])),
       stack_effect_(func_types[call_indirect.getTypeIdx()].getStackEffect() -
                     1),
       epilogue_(*this) {
@@ -337,7 +338,7 @@ Continuation2 CallIndirect::action2(Instance& instance,
           instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
           element_idx);
 
-    return {func.getEntry(), func.enterFrame2(stack_pointer - 1)};
+    return func.enterFrame2(stack_pointer - 1);
 }
 
 Continuation CallIndirect::Epilogue::action(Instance& instance) {

@@ -346,8 +346,9 @@ Expected<Imports> Kernel::createImports() {
     Function process_write_memory =
         Function::createExternal(process_write_memory_func);
     Function process_signal(
-        std::make_unique<Signal>(), 3, {int32_t(0), int32_t(0), int32_t(0)},
-        FunctionType::I32Producer_I32_I32_I32().getSignature());
+        std::make_unique<Signal>(),
+        Function::Signature<int32_t(int32_t pid, int32_t handler_idx,
+                                    int32_t signum)>());
 
     imports.emplace("process.load", std::move(process_load));
     imports.emplace("process.destroy", std::move(process_destroy));
@@ -474,13 +475,15 @@ Expected<void> Kernel::validateExports() {
 
     const Export& syscall_handler = it->second;
 
-    size_t syscall_handler_sig =
-        std::hash<FunctionType>()(FunctionType::ProducerI32x8());
-    if (syscall_handler.signature != syscall_handler_sig)
+    constexpr auto syscall_handler_signature = Function::Signature<int32_t(
+        int32_t pid, int32_t nr, int32_t arg0, int32_t arg1, int32_t arg2,
+        int32_t arg3, int32_t arg4, int32_t arg5)>();
+
+    if (syscall_handler.signature != syscall_handler_signature)
         return Unexpected(
             ERROR(fmt::format("syscall handler has a wrong signature; "
                               "expected signature '{}' but found '{}'",
-                              FunctionType::ProducerI32x8().toString(),
+                              syscall_handler_signature.value,
                               syscall_handler.func_type.toString())));
 
     it = exports_->find("page_fault_handler");
@@ -488,13 +491,15 @@ Expected<void> Kernel::validateExports() {
         return Unexpected(ERROR("no page fault handler found"));
 
     const Export& page_fault_handler = it->second;
-    size_t page_fault_handler_sig =
-        std::hash<FunctionType>()(FunctionType::ConsumerI32x3());
-    if (page_fault_handler.signature != page_fault_handler_sig)
+
+    constexpr auto page_fault_handler_signature = Function::Signature<void(
+        int32_t pid, int32_t fault_addr, int32_t is_write)>();
+
+    if (page_fault_handler.signature != page_fault_handler_signature)
         return Unexpected(
             ERROR(fmt::format("page fault handler has a wrong signature; "
                               "expected signature '{}' but found '{}'",
-                              FunctionType::ConsumerI32x3().toString(),
+                              page_fault_handler_signature.value,
                               page_fault_handler.func_type.toString())));
 
     return {};
@@ -507,13 +512,14 @@ Expected<void> Kernel::setupInterruptController() {
 
     const Export& interrupt_handler = it->second;
 
-    size_t interrupt_handler_sig =
-        std::hash<FunctionType>()(FunctionType::ConsumerI32x2());
-    if (interrupt_handler.signature != interrupt_handler_sig)
+    constexpr auto interrupt_handler_signature =
+        Function::Signature<void(int32_t pid, int32_t port)>();
+
+    if (interrupt_handler.signature != interrupt_handler_signature)
         return Unexpected(
             ERROR(fmt::format("interrupt handler has a wrong signature; "
                               "expected signature '{}' but found '{}'",
-                              FunctionType::ConsumerI32x2().toString(),
+                              interrupt_handler_signature.value,
                               interrupt_handler.func_type.toString())));
 
     controller_ =
@@ -528,13 +534,14 @@ Expected<void> Kernel::setupMMU() {
 
     const Export& page_fault_handler = it->second;
 
-    size_t page_fault_handler_sig =
-        std::hash<FunctionType>()(FunctionType::ConsumerI32x3());
-    if (page_fault_handler.signature != page_fault_handler_sig)
+    constexpr auto interrupt_handler_signature = Function::Signature<void(
+        int32_t pid, int32_t fault_addr, int32_t is_write)>();
+
+    if (page_fault_handler.signature != interrupt_handler_signature)
         return Unexpected(
             ERROR(fmt::format("page fault handler has a wrong signature; "
                               "expected signature '{}' but found '{}'",
-                              FunctionType::ConsumerI32().toString(),
+                              interrupt_handler_signature.value,
                               page_fault_handler.func_type.toString())));
 
     mmu_ = std::make_unique<MemoryManagementUnit>(getGlobalState().getMemory(),

@@ -13,8 +13,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 0;
     }
 };
@@ -30,25 +30,26 @@ public:
         return {next_, stack_pointer};
     }
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 0;
     }
 };
 
 class Block : public TaggedOperation<Block> {
 public:
-    static Collector collect(const grammar::Block& inst, size_t stack_height,
-                             const std::vector<FunctionType>& func_types,
-                             Operations& targets,
-                             std::pmr::polymorphic_allocator<std::byte>& arena);
+    static Collector
+    collect(const grammar::Block& inst, size_t stack_height,
+            const std::vector<grammar::FunctionType>& func_types,
+            Operations& targets,
+            std::pmr::polymorphic_allocator<std::byte>& arena);
 
     Continuation action(Instance& instance) override;
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
     std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>&) const override {
+    getStackEffect(const std::vector<grammar::FunctionType>&) const override {
         return 0;
     }
 
@@ -59,7 +60,7 @@ private:
     class Collector_ : public CollectorBase {
     public:
         Collector_(const std::vector<grammar::Instruction>& instructions,
-                   const std::vector<FunctionType>& func_types,
+                   const std::vector<grammar::FunctionType>& func_types,
                    size_t start_height, Operation block, Operations& targets)
             : CollectorBase(instructions, func_types, start_height, 0),
               block_(block), targets_(targets) {}
@@ -82,7 +83,7 @@ public:
     Continuation action(Instance& instance) override;
 
     std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>&) const override {
+    getStackEffect(const std::vector<grammar::FunctionType>&) const override {
         return 0;
     }
 
@@ -95,7 +96,7 @@ private:
     class Collector_ : public CollectorBase {
     public:
         Collector_(const std::vector<grammar::Instruction>& instructions,
-                   const std::vector<FunctionType>& func_types,
+                   const std::vector<grammar::FunctionType>& func_types,
                    size_t start_height, Operation loop, Operations& targets)
             : CollectorBase(instructions, func_types, start_height, 0),
               loop_(loop), targets_(targets) {}
@@ -145,7 +146,7 @@ public:
     }
 
     std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>&) const override {
+    getStackEffect(const std::vector<grammar::FunctionType>&) const override {
         return Derived::STACK_EFFECT + (HAS_RESULT ? 1 : 0);
     }
 
@@ -156,7 +157,7 @@ private:
     class Collector_ : public CollectorBase {
     public:
         Collector_(const std::vector<grammar::Instruction>& instructions,
-                   const std::vector<FunctionType>& func_types,
+                   const std::vector<grammar::FunctionType>& func_types,
                    size_t start_height, size_t result_arity, Operation if_then,
                    Operations& targets)
             : CollectorBase(instructions, func_types, start_height,
@@ -230,7 +231,7 @@ public:
     }
 
     std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>&) const override {
+    getStackEffect(const std::vector<grammar::FunctionType>&) const override {
         return Derived::STACK_EFFECT + (HAS_RESULT ? 1 : 0);
     }
 
@@ -242,7 +243,7 @@ private:
     class ThenCollector_ : public CollectorBase {
     public:
         ThenCollector_(const std::vector<grammar::Instruction>& instructions,
-                       const std::vector<FunctionType>& func_types,
+                       const std::vector<grammar::FunctionType>& func_types,
                        size_t start_height, size_t result_arity, Derived* op,
                        Operations& targets)
             : CollectorBase(instructions, func_types, start_height,
@@ -264,7 +265,7 @@ private:
     class ElseCollector_ : public CollectorBase {
     public:
         ElseCollector_(const std::vector<grammar::Instruction>& instructions,
-                       const std::vector<FunctionType>& func_types,
+                       const std::vector<grammar::FunctionType>& func_types,
                        size_t start_height, size_t result_arity, Derived* op)
             : CollectorBase(instructions, func_types, start_height,
                             result_arity),
@@ -302,8 +303,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 0;
     }
 };
@@ -321,8 +322,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         /* TODO: This is false */
         return -1;
     }
@@ -339,8 +340,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return -1;
     }
 
@@ -358,8 +359,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return stack_effect_;
     }
 
@@ -387,15 +388,15 @@ private:
 class CallIndirect : public TaggedOperation<CallIndirect> {
 public:
     CallIndirect(const grammar::CallIndirect& call_indirect,
-                 const std::vector<FunctionType>& func_types);
+                 const std::vector<grammar::FunctionType>& func_types);
     CallIndirect(size_t signature);
 
     Continuation action(Instance& instance) override;
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return stack_effect_;
     }
 
@@ -422,8 +423,8 @@ public:
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
-    std::ptrdiff_t
-    getStackEffect(const std::vector<FunctionType>& func_types) const override {
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
         return 0;
     }
 };

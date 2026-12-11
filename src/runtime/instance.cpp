@@ -23,7 +23,9 @@ Instance::create(const grammar::Module& module,
 }
 
 Expected<void> Instance::call(const std::string& name) {
-    Expected<void> result = call(name, FunctionType::Empty());
+    constexpr auto signature = Function::Signature<void()>();
+
+    Expected<void> result = do_call(name, signature);
     if (!result)
         return Unexpected(PROPAGATE(result));
 
@@ -36,7 +38,9 @@ Expected<void> Instance::call(const std::string& name, int32_t a) {
     active_context_ = &ctxt;
     active_context_->pushI32(a);
 
-    Expected<void> result = call(name, FunctionType::ConsumerI32());
+    constexpr auto signature = Function::Signature<void(int32_t)>();
+
+    Expected<void> result = do_call(name, signature);
     if (!result)
         return Unexpected(PROPAGATE(result));
 
@@ -49,7 +53,9 @@ Expected<void> Instance::call(const std::string& name, int32_t a, int32_t b) {
     active_context_->pushI32(a);
     active_context_->pushI32(b);
 
-    Expected<void> result = call(name, FunctionType::ConsumerI32x2());
+    constexpr auto signature = Function::Signature<void(int32_t, int32_t)>();
+
+    Expected<void> result = do_call(name, signature);
     if (!result)
         return Unexpected(PROPAGATE(result));
 
@@ -64,7 +70,9 @@ Expected<int32_t> Instance::callRet(const std::string& name, int32_t a,
     active_context_->pushI32(a);
     active_context_->pushI32(b);
 
-    Expected<void> result = call(name, FunctionType::ProducerI32x2());
+    constexpr auto signature = Function::Signature<int32_t(int32_t, int32_t)>();
+
+    Expected<void> result = do_call(name, signature);
     if (!result)
         return Unexpected(PROPAGATE(result));
 
@@ -80,7 +88,6 @@ Instance::createExports(const grammar::Module& module) {
 
     const std::pmr::vector<uint32_t>& type_indices =
         function_section.getTypes();
-    std::hash<FunctionType> signature_hasher;
 
     std::shared_ptr<Exports> exports = std::make_shared<Exports>();
     for (const auto& func : export_section.getFunctionExports()) {
@@ -88,13 +95,13 @@ Instance::createExports(const grammar::Module& module) {
             type_indices[func.getIdx() -
                          import_section.getFunctionImports().size()];
 
-        Expected<FunctionType> func_type_exp =
+        Expected<grammar::FunctionType> func_type_exp =
             type_section.getFunctionType(type_index);
         if (!func_type_exp)
             return Unexpected(PROPAGATE(func_type_exp));
-        const FunctionType& func_type = *func_type_exp;
+        const grammar::FunctionType& func_type = *func_type_exp;
 
-        size_t signature = signature_hasher(func_type);
+        size_t signature = Function::signatureFromType(func_type);
         exports->emplace(func.getName(),
                          Export{func.getIdx(), func_type, signature});
     }
@@ -120,20 +127,18 @@ Instance::Instance(GlobalState&& global_state,
     }
 }
 
-Expected<void> Instance::call(const std::string& name,
-                              const FunctionType& func_type) {
+Expected<void> Instance::do_call(const std::string& name, size_t signature) {
     auto it = exports_->find(name);
     if (it == exports_->end())
         return Unexpected(ERROR(fmt::format(
             "call failed: function '{}' is not exported by the module", name)));
     const Export& exp = it->second;
 
-    size_t signature = std::hash<FunctionType>()(func_type);
     if (exp.signature != signature) {
         return Unexpected(ERROR(
             fmt::format("call failed: signature mismatch when invoking '{}';  "
                         "expected signature '{}' but found '{}'",
-                        name, exp.func_type.toString(), func_type.toString())));
+                        name, signature, exp.func_type.toString())));
     }
 
     if (active_context_->getRunState() != Context::RunState::rdy)

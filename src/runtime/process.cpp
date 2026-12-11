@@ -78,10 +78,10 @@ Expected<Imports> Process::createImports(Instance& instance) {
 
     auto sys_call_op = std::make_unique<SysCall>(sys_call_handler.func_idx);
 
-    Function sys_call(std::move(sys_call_op), 7,
-                      {int32_t(0), int32_t(0), int32_t(0), int32_t(0),
-                       int32_t(0), int32_t(0), int32_t(0)},
-                      FunctionType::ProducerI32x7().getSignature());
+    Function sys_call(
+        std::move(sys_call_op),
+        Function::Signature<int32_t(int32_t, int32_t, int32_t, int32_t, int32_t,
+                                    int32_t, int32_t)>{});
 
     std::function<int32_t(Instance&)> sys_execve_stack_func =
         [](Instance& instance) -> int32_t {
@@ -121,18 +121,13 @@ Expected<void> Process::validateExports() {
     auto it = exports_->find("_start");
     if (it != exports_->end()) {
         Export& start = it->second;
-        size_t start_sig = FunctionType::Empty().getSignature();
+        constexpr auto start_sig = Function::Signature<void()>{};
 
         if (start_sig == start.signature) {
             entry_ =
                 std::make_unique<operations::Call>(start.func_idx, UINT32_MAX);
         } else {
-            return Unexpected(
-                ERROR(fmt::format("warning: _start has a wrong signature; "
-                                  "expected signature '{}' but found '{}'",
-                                  FunctionType::ConsumerI32x2().toString(),
-                                  start.func_type.toString())
-                          .c_str()));
+            return Unexpected(ERROR("warning: _start has a wrong signature"));
         }
     }
 

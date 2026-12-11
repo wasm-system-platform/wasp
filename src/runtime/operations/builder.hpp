@@ -22,8 +22,8 @@ public:
             assert(false && "This instruction should have been replaced!");
         }
 
-        std::ptrdiff_t getStackEffect(
-            const std::vector<FunctionType>& func_types) const override {
+        std::ptrdiff_t getStackEffect(const std::vector<grammar::FunctionType>&
+                                          func_types) const override {
             return 0;
         }
 
@@ -36,10 +36,10 @@ public:
     };
 
     Builder(const std::vector<grammar::Instruction>& instructions,
-            const std::vector<FunctionType>& func_types,
+            const std::vector<grammar::FunctionType>& func_types,
             std::ptrdiff_t expected_arity, std::size_t num_locals,
             std::pmr::polymorphic_allocator<std::byte>& arena,
-            const std::vector<FunctionType>* function_types = nullptr)
+            const std::vector<grammar::FunctionType>* function_types = nullptr)
         : instructions_(instructions), func_types_(func_types),
           expected_arity_(expected_arity), num_locals_(num_locals),
           arena_(arena), function_types_(function_types) {}
@@ -48,7 +48,7 @@ public:
 
     Operation build();
 
-    const std::vector<FunctionType>& getFuncTypes() const {
+    const std::vector<grammar::FunctionType>& getFuncTypes() const {
         return func_types_;
     }
 
@@ -64,7 +64,7 @@ public:
         return arena_;
     }
 
-    const FunctionType& getFunctionType(size_t func_idx) const {
+    const grammar::FunctionType& getFunctionType(size_t func_idx) const {
         assert(function_types_ != nullptr);
         assert(func_idx < function_types_->size());
         return (*function_types_)[func_idx];
@@ -83,7 +83,7 @@ private:
     void skipPlaceholders();
 
     const std::vector<grammar::Instruction>& instructions_;
-    const std::vector<FunctionType>& func_types_;
+    const std::vector<grammar::FunctionType>& func_types_;
 
     const std::ptrdiff_t expected_arity_;
     const std::size_t num_locals_;
@@ -92,13 +92,13 @@ private:
     std::vector<Operation> placeholders_;
 
     std::pmr::polymorphic_allocator<std::byte>& arena_;
-    const std::vector<FunctionType>* function_types_;
+    const std::vector<grammar::FunctionType>* function_types_;
 };
 
 class CollectorBase {
 public:
     CollectorBase(const std::vector<grammar::Instruction>& instructions,
-                  const std::vector<FunctionType>& func_types,
+                  const std::vector<grammar::FunctionType>& func_types,
                   size_t start_height, size_t expected_arity)
         : target_height_(start_height + expected_arity),
           stack_height_(start_height), instructions_(instructions),
@@ -124,7 +124,7 @@ protected:
 
 private:
     const std::vector<grammar::Instruction>& instructions_;
-    const std::vector<FunctionType>& func_types_;
+    const std::vector<grammar::FunctionType>& func_types_;
     Operations operations_;
 };
 

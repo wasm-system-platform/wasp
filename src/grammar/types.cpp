@@ -5,6 +5,8 @@
 #include "grammar/types.hpp"
 #include "grammar/values.hpp"
 
+namespace grammar {
+
 /******************/
 /* Reference Type */
 /******************/
@@ -102,114 +104,6 @@ std::string ExpectedType::toString() const {
     return fmt::format("({})", fmt::join(fmt_vts, ", "));
 }
 
-const FunctionType& FunctionType::Empty() {
-    static const FunctionType TYPE(ExpectedType({}), ExpectedType({}));
-    return TYPE;
-}
-
-const FunctionType& FunctionType::ConsumerI32() {
-    static const FunctionType TYPE(ExpectedType({ValueType::Type::i32}),
-                                   ExpectedType({}));
-
-    return TYPE;
-}
-
-const FunctionType& FunctionType::ConsumerI32x2() {
-    static const FunctionType TYPE(
-        ExpectedType({ValueType::Type::i32, ValueType::Type::i32}),
-        ExpectedType({}));
-
-    return TYPE;
-}
-
-const FunctionType& FunctionType::ConsumerI32x3() {
-    static const FunctionType TYPE(
-        ExpectedType(
-            {ValueType::Type::i32, ValueType::Type::i32, ValueType::Type::i32}),
-        ExpectedType({}));
-
-    return TYPE;
-}
-
-const FunctionType& FunctionType::Producer() {
-    static const FunctionType TYPE(ExpectedType({}),
-                                   ExpectedType({ValueType::Type::i32}));
-
-    return TYPE;
-}
-
-const FunctionType& FunctionType::I64Producer() {
-    static const FunctionType TYPE(ExpectedType({}),
-                                   ExpectedType({ValueType::Type::i64}));
-
-    return TYPE;
-}
-
-const FunctionType& FunctionType::ProducerI32() {
-    static const FunctionType TYPE(ExpectedType({ValueType::Type::i32}),
-                                   ExpectedType({ValueType::Type::i32}));
-
-    return TYPE;
-}
-
-const FunctionType& FunctionType::ProducerI32x2() {
-    static const FunctionType TYPE(
-        ExpectedType({ValueType::Type::i32, ValueType::Type::i32}),
-        ExpectedType({ValueType::Type::i32}));
-
-    return TYPE;
-}
-
-const FunctionType& FunctionType::I32Producer_I32_I32_I32() {
-    static const FunctionType TYPE(
-        ExpectedType(
-            {ValueType::Type::i32, ValueType::Type::i32, ValueType::Type::i32}),
-        ExpectedType({ValueType::Type::i32}));
-
-    return TYPE;
-}
-
-const FunctionType& FunctionType::ProducerI32_I32_I32_I32() {
-    static const FunctionType TYPE(
-        ExpectedType({ValueType::Type::i32, ValueType::Type::i32,
-                      ValueType::Type::i32, ValueType::Type::i32}),
-        ExpectedType({ValueType::Type::i32}));
-
-    return TYPE;
-}
-
-const FunctionType& FunctionType::ProducerI32_I32_I32_I32_I32_I32() {
-    static const FunctionType TYPE(
-        ExpectedType({ValueType::Type::i32, ValueType::Type::i32,
-                      ValueType::Type::i32, ValueType::Type::i32,
-                      ValueType::Type::i32, ValueType::Type::i32}),
-        ExpectedType({ValueType::Type::i32}));
-
-    return TYPE;
-}
-
-const FunctionType& FunctionType::ProducerI32x7() {
-    static const FunctionType TYPE(
-        ExpectedType({ValueType::Type::i32, ValueType::Type::i32,
-                      ValueType::Type::i32, ValueType::Type::i32,
-                      ValueType::Type::i32, ValueType::Type::i32,
-                      ValueType::Type::i32}),
-        ExpectedType({ValueType::Type::i32}));
-
-    return TYPE;
-}
-
-const FunctionType& FunctionType::ProducerI32x8() {
-    static const FunctionType TYPE(
-        ExpectedType({ValueType::Type::i32, ValueType::Type::i32,
-                      ValueType::Type::i32, ValueType::Type::i32,
-                      ValueType::Type::i32, ValueType::Type::i32,
-                      ValueType::Type::i32, ValueType::Type::i32}),
-        ExpectedType({ValueType::Type::i32}));
-
-    return TYPE;
-}
-
 Expected<FunctionType> FunctionType::parse(ByteCursor& in) {
     uint8_t type = in.byte();
 
@@ -225,10 +119,6 @@ Expected<FunctionType> FunctionType::parse(ByteCursor& in) {
         return Unexpected(PROPAGATE(result_types_exp));
 
     return FunctionType(*param_types_exp, *result_types_exp);
-}
-
-size_t FunctionType::getSignature() const {
-    return std::hash<FunctionType>()(*this);
 }
 
 std::string FunctionType::toString() const {
@@ -332,3 +222,5 @@ Expected<GlobalType> GlobalType::parse(ByteCursor& in) {
 std::string GlobalType::toString() const {
     return fmt::format("{} mutable={}", ValueType::toString(), is_mutable_);
 }
+
+} // namespace grammar

@@ -34,11 +34,11 @@ Continuation2 LocalAddConstCall::action2(Instance& instance,
     instance.getActiveContext().getEpilogues().push(next_);
 
     Function& func = instance.getGlobalState().getFunction(func_idx_);
-    return {func.getEntry(), func.enterFrame2(stack_pointer + 1)};
+    return func.enterFrame2(stack_pointer + 1);
 }
 
 std::ptrdiff_t LocalAddConstCall::getStackEffect(
-    const std::vector<FunctionType>& func_types) const {
+    const std::vector<grammar::FunctionType>& func_types) const {
     return stack_effect_ + 1;
 }
 
@@ -69,11 +69,11 @@ Continuation2 LocalSubConstCall::action2(Instance& instance,
     instance.getActiveContext().getEpilogues().push(next_);
 
     Function& func = instance.getGlobalState().getFunction(func_idx_);
-    return {func.getEntry(), func.enterFrame2(stack_pointer + 1)};
+    return func.enterFrame2(stack_pointer + 1);
 }
 
 std::ptrdiff_t LocalSubConstCall::getStackEffect(
-    const std::vector<FunctionType>& func_types) const {
+    const std::vector<grammar::FunctionType>& func_types) const {
     return stack_effect_ + 1;
 }
 
