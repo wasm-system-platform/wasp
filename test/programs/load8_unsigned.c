@@ -1,7 +1,7 @@
 /* Read an unsigned byte from a statically initialized array at a runtime
  * index. The value 200 would be negative if loaded as signed. */
-static unsigned char table[16] = {0,   1,   2,   3,   4,   5,   6,   7,
-                                  8,   200, 10,  11,  12,  13,  14,  15};
+static unsigned char table[16] = {0, 1,   2,  3,  4,  5,  6,  7,
+                                  8, 200, 10, 11, 12, 13, 14, 15};
 
 static int seed(int m, int n) {
     if (m == 0)

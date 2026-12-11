@@ -7,6 +7,6 @@ static int src[32] = {
 static volatile int dst[32];
 
 int main(void) {
-    __builtin_memcpy((void *)dst, (void *)src, sizeof(src));
+    __builtin_memcpy((void*)dst, (void*)src, sizeof(src));
     return dst[9];
 }
