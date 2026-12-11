@@ -137,4 +137,13 @@ MemoryManagementUnit::fault(runtime::Instance& instance, uint32_t addr,
     return page_fault_.get();
 }
 
+runtime::operations::Continuation2
+MemoryManagementUnit::fault2(runtime::Instance& instance,
+                             runtime::Value* stack_pointer, uint32_t addr,
+                             bool is_write) {
+    stack_pointer[0] = static_cast<int32_t>(addr);
+    stack_pointer[1] = static_cast<int32_t>(is_write);
+    return {page_fault_.get(), stack_pointer + 2};
+}
+
 } // namespace hw::mem

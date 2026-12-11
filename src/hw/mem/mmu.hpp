@@ -254,6 +254,10 @@ public:
     runtime::operations::Continuation fault(runtime::Instance& instance,
                                             uint32_t addr, bool is_write);
 
+    runtime::operations::Continuation2 fault2(runtime::Instance& instance,
+                                              runtime::Value* stack_pointer,
+                                              uint32_t addr, bool is_write);
+
 private:
     hw::mem::Memory& memory_;
 

@@ -132,6 +132,36 @@ operations::Continuation PageFault::action(Instance& instance) {
     return page_fault_handler.enterFrame(kernel_ctx);
 }
 
+operations::Continuation2 PageFault::action2(Instance& instance,
+                                             Value* stack_pointer) const {
+    // pop all arguments from the faulting instance
+    int32_t faulting_address = stack_pointer[-2].i32;
+    int32_t access_type = stack_pointer[-1].i32;
+    stack_pointer -= 2;
+
+    uint32_t pid =
+        instance.is<Kernel>() ? UINT32_MAX : instance.as<Process>().getId();
+
+    Kernel& kernel = instance.is<Kernel>() ? instance.as<Kernel>()
+                                           : instance.as<Process>().getKernel();
+
+    instance.getActiveContext().setStackPointer(stack_pointer);
+    kernel.suspend(instance);
+
+    Context& kernel_ctx = kernel.getActiveContext();
+
+    stack_pointer = kernel_ctx.getStackPointer();
+    stack_pointer[0] = static_cast<int32_t>(pid);
+    stack_pointer[1] = faulting_address;
+    stack_pointer[2] = access_type;
+
+    kernel_ctx.getEpilogues().push(&epilogue_);
+
+    Function& page_fault_handler =
+        kernel.getGlobalState().getFunction(handler_idx_);
+    return page_fault_handler.enterFrame2(stack_pointer + 3);
+}
+
 operations::Continuation PageFault::Epilogue::action(Instance& instance) {
     Kernel& kernel = instance.as<Kernel>();
     auto suspended_instance = kernel.resume();

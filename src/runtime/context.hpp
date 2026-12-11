@@ -186,6 +186,12 @@ public:
         return idx;
     }
 
+    void setStackPointer(Value* stack_pointer) {
+        stack_pointer_ = stack_pointer;
+    }
+
+    Value* getStackPointer() const { return stack_pointer_; }
+
     const std::vector<uint32_t>& getInderectStack() const {
         return indirect_stack_;
     }
@@ -196,7 +202,10 @@ private:
     uint32_t id_;
 
     Locals locals_;
+
     Stack stack_;
+    Value* stack_pointer_ = nullptr;
+
     Epilogues epilogues_;
     std::vector<uint32_t> indirect_stack_;
 

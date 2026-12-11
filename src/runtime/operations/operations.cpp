@@ -1816,6 +1816,18 @@ Continuation2 I32Store::action2(Instance& instance,
                 trap(instance, "i32.store out of bounds memory address", addr_),
                 stack_pointer};
     } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        if (!mmu.store(offset, value)) {
+            // repeat the operation after handling the page fault
+            instance.getActiveContext().getEpilogues().push(this);
+
+            // trigger page fault handling
+            return mmu.fault2(instance, stack_pointer, offset, true);
+        }
+
         return {trap(instance,
                      "i32.store virtual memory is not supported by action2",
                      addr_),
