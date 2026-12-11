@@ -24,6 +24,7 @@ test_program_wasm_flags = {
   'i64_greater_than_signed': ['-O0'],
   'i64_greater_equal_unsigned': ['-O0'],
   'memory_grow': ['-Wl,--max-memory=8585216'],
+  'void_call': ['-O1'],
 }
 
 # Every C program is compiled both to WebAssembly and natively. The native
@@ -54,6 +55,7 @@ test_programs = {
   'drop': 'programs/drop.c',
   'greater_equal_unsigned': 'programs/greater_equal_unsigned.c',
   'call_indirect': 'programs/call_indirect.c',
+  'void_call': 'programs/void_call.c',
   'local_add_const_tee': 'programs/local_add_const_tee.c',
   'less_than_unsigned': 'programs/less_than_unsigned.c',
   'load8_unsigned': 'programs/load8_unsigned.c',

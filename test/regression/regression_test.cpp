@@ -1,16 +1,77 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "framework/program.hpp"
 #include "framework/program_registry.hpp"
+#include "grammar/module.hpp"
+#include "test_config.hpp"
+#include "util/byte_cursor.hpp"
 
 namespace wasptest {
 namespace {
+
+std::vector<std::uint8_t> readWasmFile(const std::string& file_name) {
+    const std::string path =
+        std::string(WASP_TEST_PROGRAM_DIR) + "/" + file_name;
+
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    if (!file)
+        return {};
+
+    const std::streampos size = file.tellg();
+    if (size < 0)
+        return {};
+
+    file.seekg(0, std::ios::beg);
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+    file.read(reinterpret_cast<char*>(bytes.data()),
+              static_cast<std::streamsize>(bytes.size()));
+    if (!file)
+        return {};
+
+    return bytes;
+}
+
+bool containsCallIndirect(const grammar::Expression& expression);
+
+bool containsCallIndirect(
+    const std::vector<grammar::Instruction>& instructions) {
+    for (const grammar::Instruction& instruction : instructions) {
+        if (instruction->is<grammar::CallIndirect>())
+            return true;
+
+        if (instruction->is<grammar::Block>()) {
+            if (containsCallIndirect(
+                    instruction->as<grammar::Block>().getInstruction()))
+                return true;
+        } else if (instruction->is<grammar::Loop>()) {
+            if (containsCallIndirect(
+                    instruction->as<grammar::Loop>().getInstruction()))
+                return true;
+        } else if (instruction->is<grammar::IfElse>()) {
+            const grammar::IfElse& if_else = instruction->as<grammar::IfElse>();
+            if (containsCallIndirect(if_else.getThenExpr()))
+                return true;
+            if (if_else.hasElseExpression() &&
+                containsCallIndirect(if_else.getElseExpr()))
+                return true;
+        }
+    }
+
+    return false;
+}
+
+bool containsCallIndirect(const grammar::Expression& expression) {
+    return containsCallIndirect(expression.getInstructions());
+}
 
 class ProgramRegressionTest : public ::testing::TestWithParam<ProgramSpec> {
 protected:
@@ -38,6 +99,26 @@ INSTANTIATE_TEST_SUITE_P(CPrograms, ProgramRegressionTest,
                          [](const ::testing::TestParamInfo<ProgramSpec>& info) {
                              return std::string(info.param.name);
                          });
+
+TEST(ProgramInstructions, VoidCallUsesCallIndirect) {
+    const std::vector<std::uint8_t> bytes = readWasmFile("void_call.wasm");
+    ASSERT_FALSE(bytes.empty()) << "failed to read void_call.wasm";
+
+    ByteCursor cursor(bytes);
+    Expected<grammar::Module> module = grammar::Module::parse(cursor);
+    ASSERT_TRUE(module) << module.error().toString();
+
+    bool found = false;
+    for (const grammar::Function& function :
+         module->getCodeSection().getFunctions()) {
+        if (containsCallIndirect(function.getBody())) {
+            found = true;
+            break;
+        }
+    }
+
+    EXPECT_TRUE(found) << "void_call.wasm does not contain call_indirect";
+}
 
 TEST(ProgramTraps, UnreachableTerminatesExecution) {
     const ProgramSpec spec{"unreachable", "unreachable.wasm", nullptr};
