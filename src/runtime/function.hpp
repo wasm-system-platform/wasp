@@ -76,6 +76,14 @@ public:
         return Function(std::move(body), Signature<R(Args...)>{});
     }
 
+    static constexpr bool isVoid(uint64_t signature) {
+        while (signature >= 8) {
+            signature >>= 3;
+        }
+
+        return signature == typeId<void>();
+    }
+
     static uint64_t signatureFromType(const grammar::FunctionType& type);
 
     operations::Continuation getEntry() const { return entry_; }
@@ -95,7 +103,11 @@ public:
         return {entry_, stack_pointer + num_locals_};
     }
 
-    Value* leaveFrame2(Value* stack_pointer) {
+    Value* leaveFrameVoid(Value* stack_pointer) {
+        return stack_pointer - total_locals_;
+    }
+
+    Value* leaveFrameNonVoid(Value* stack_pointer) {
         Value result = stack_pointer[-1];
         stack_pointer -= total_locals_;
         stack_pointer[-1] = result;

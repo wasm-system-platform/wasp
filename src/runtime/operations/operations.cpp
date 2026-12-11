@@ -176,14 +176,22 @@ Operation OperationBase::create(const grammar::Instruction& inst,
         break;
     case grammar::Call::OPCODE: {
         const grammar::Call& call = inst->as<grammar::Call>();
-        const std::ptrdiff_t stack_effect =
-            builder.getFunctionType(call.getFuncIdx()).getStackEffect();
-        return arena_new<Call>(arena, call, stack_effect);
+        const grammar::FunctionType& func_type =
+            builder.getFunctionType(call.getFuncIdx());
+        return arena_new<Call>(arena, call, func_type);
     }
-    case grammar::CallIndirect::OPCODE:
-        return arena_new<CallIndirect>(arena, inst->as<grammar::CallIndirect>(),
-                                       func_types);
-        break;
+    case grammar::CallIndirect::OPCODE: {
+        const grammar::FunctionType& func_type =
+            func_types[inst->as<grammar::CallIndirect>().getTypeIdx()];
+        bool is_void = func_type.getResultTypes().getValueTypes().empty();
+
+        if (is_void)
+            return arena_new<CallIndirect<true>>(
+                arena, inst->as<grammar::CallIndirect>(), func_type);
+        else
+            return arena_new<CallIndirect<false>>(
+                arena, inst->as<grammar::CallIndirect>(), func_type);
+    }
     case grammar::Return::OPCODE:
         return arena_new<Return>(arena);
         break;
@@ -824,12 +832,13 @@ OperationBase::createFromVec4(const std::array<grammar::Instruction, 4>& vec,
     switch (combined_opcode) {
     case LocalAddConstCall::OPCODE: {
         const grammar::Call& call = vec[3]->as<grammar::Call>();
-        const std::ptrdiff_t stack_effect =
-            builder.getFunctionType(call.getFuncIdx()).getStackEffect();
+        const grammar::FunctionType& func_type =
+            builder.getFunctionType(call.getFuncIdx());
         return arena_new<LocalAddConstCall>(
             arena, vec[0]->as<grammar::LocalGet>(),
             vec[1]->as<grammar::I32Const>(), call, num_locals, stack_height,
-            stack_effect);
+            func_type.getStackEffect(),
+            func_type.getResultTypes().getValueTypes().empty());
     }
     case I32LocalAddConst::OPCODE:
         if (vec[0]->as<grammar::LocalGet>().getIndex() ==
@@ -855,12 +864,13 @@ OperationBase::createFromVec4(const std::array<grammar::Instruction, 4>& vec,
             num_locals, stack_height);
     case LocalSubConstCall::OPCODE: {
         const grammar::Call& call = vec[3]->as<grammar::Call>();
-        const std::ptrdiff_t stack_effect =
-            builder.getFunctionType(call.getFuncIdx()).getStackEffect();
+        const grammar::FunctionType& func_type =
+            builder.getFunctionType(call.getFuncIdx());
         return arena_new<LocalSubConstCall>(
             arena, vec[0]->as<grammar::LocalGet>(),
             vec[1]->as<grammar::I32Const>(), call, num_locals, stack_height,
-            stack_effect);
+            func_type.getStackEffect(),
+            func_type.getResultTypes().getValueTypes().empty());
     }
     case I32LocalSubConst::OPCODE:
         if (vec[0]->as<grammar::LocalGet>().getIndex() ==

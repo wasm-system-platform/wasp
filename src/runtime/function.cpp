@@ -61,7 +61,7 @@ uint64_t Function::typeId(const grammar::ValueType& value_type) {
 /********************/
 
 operations::Continuation Function::Wrapper_::action(Instance& instance) {
-    assert(false && "deprecated");
+    assert(false && "Use of deprecated Function!");
     return nullptr;
 }
 

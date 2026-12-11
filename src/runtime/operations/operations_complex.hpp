@@ -12,7 +12,8 @@ public:
     LocalAddConstCall(const grammar::LocalGet& get,
                       const grammar::I32Const& immediate,
                       const grammar::Call& call, size_t num_locals,
-                      size_t stack_height, std::ptrdiff_t stack_effect)
+                      size_t stack_height, std::ptrdiff_t stack_effect,
+                      bool is_void)
         : TaggedOperation<LocalAddConstCall>(get.getAddress()),
           local_idx_(get.getIndex()),
           local_offset_(static_cast<int32_t>(get.getIndex()) -
@@ -20,8 +21,15 @@ public:
                          static_cast<int32_t>(stack_height))),
           immediate_(immediate.getVal()), func_idx_(call.getFuncIdx()),
           stack_effect_(stack_effect),
-          epilogue_(call.getFuncIdx(), call.getAddress()) {
-        next_ = &epilogue_;
+          epilogue_(
+              Call::Epilogue_<false>(call.getFuncIdx(), call.getAddress())) {
+        if (is_void) {
+            epilogue_ =
+                Call::Epilogue_<true>(call.getFuncIdx(), call.getAddress());
+            next_ = &std::get<Call::Epilogue_<true>>(epilogue_);
+        } else {
+            next_ = &std::get<Call::Epilogue_<false>>(epilogue_);
+        }
     }
 
     Continuation action(Instance& instance) override;
@@ -37,7 +45,7 @@ private:
     int32_t immediate_;
     uint32_t func_idx_;
     std::ptrdiff_t stack_effect_;
-    Call::Epilogue epilogue_;
+    std::variant<Call::Epilogue_<true>, Call::Epilogue_<false>> epilogue_;
 };
 
 class I32LocalAddConst : public GenericOperation<I32LocalAddConst> {
@@ -191,7 +199,8 @@ public:
     LocalSubConstCall(const grammar::LocalGet& get,
                       const grammar::I32Const& immediate,
                       const grammar::Call& call, size_t num_locals,
-                      size_t stack_height, std::ptrdiff_t stack_effect)
+                      size_t stack_height, std::ptrdiff_t stack_effect,
+                      bool is_void)
         : TaggedOperation<LocalSubConstCall>(get.getAddress()),
           local_idx_(get.getIndex()),
           local_offset_(static_cast<int32_t>(get.getIndex()) -
@@ -199,8 +208,15 @@ public:
                          static_cast<int32_t>(stack_height))),
           immediate_(immediate.getVal()), func_idx_(call.getFuncIdx()),
           stack_effect_(stack_effect),
-          epilogue_(call.getFuncIdx(), call.getAddress()) {
-        next_ = &epilogue_;
+          epilogue_(
+              Call::Epilogue_<false>(call.getFuncIdx(), call.getAddress())) {
+        if (is_void) {
+            epilogue_ =
+                Call::Epilogue_<true>(call.getFuncIdx(), call.getAddress());
+            next_ = &std::get<Call::Epilogue_<true>>(epilogue_);
+        } else {
+            next_ = &std::get<Call::Epilogue_<false>>(epilogue_);
+        }
     }
 
     Continuation action(Instance& instance) override;
@@ -216,7 +232,7 @@ private:
     int32_t immediate_;
     uint32_t func_idx_;
     std::ptrdiff_t stack_effect_;
-    Call::Epilogue epilogue_;
+    std::variant<Call::Epilogue_<true>, Call::Epilogue_<false>> epilogue_;
 };
 
 class I32LocalSubConst : public GenericOperation<I32LocalSubConst> {

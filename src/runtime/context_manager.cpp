@@ -23,8 +23,8 @@ Errno ContextManager::createTrampoline(Kernel& kernel, uint32_t entry_func_idx,
                                        int32_t param1, uint32_t& out_id) {
     constexpr auto entry_signature = Function::Signature<void(int32_t)>();
 
-    static const std::unique_ptr<operations::CallIndirect> trampoline =
-        std::make_unique<operations::CallIndirect>(entry_signature);
+    static const std::unique_ptr<operations::CallIndirect<true>> trampoline =
+        std::make_unique<operations::CallIndirect<true>>(entry_signature);
 
     if (!kernel.functionExists(entry_func_idx, entry_signature)) {
         fmt::println("oof");

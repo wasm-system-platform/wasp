@@ -119,8 +119,9 @@ Instance::Instance(GlobalState&& global_state,
         Context& ctxt = ctxt_manager.createEmpty();
         active_context_ = &ctxt;
 
-        uint32_t start_function = module.getStartSection().getFunctionIdx();
-        invoke(start_function);
+        uint32_t start_idx = module.getStartSection().getFunctionIdx();
+        operations::Call call(start_idx, UINT32_MAX, true);
+        run(call);
 
         active_context_ = nullptr;
         ctxt_manager.destroyContext(ctxt.getId());
@@ -145,20 +146,11 @@ Expected<void> Instance::do_call(const std::string& name, size_t signature) {
         return Unexpected(
             ERROR("call failed: stack is not in a runnable state"));
 
-    invoke(exp.func_idx);
+    operations::Call call(exp.func_idx, UINT32_MAX,
+                          Function::isVoid(signature));
+    run(call);
 
     return {};
-}
-
-void Instance::invoke(uint32_t func_idx) {
-    operations::Call call(func_idx, UINT32_MAX);
-    run(call);
-}
-
-void Instance::invokeIndirect(uint32_t element_idx, size_t signature) {
-    active_context_->pushI32(static_cast<int32_t>(element_idx));
-    operations::CallIndirect call_indirect(signature);
-    run(call_indirect);
 }
 
 void Instance::run(operations::OperationBase& entry) {

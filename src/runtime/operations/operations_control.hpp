@@ -1,5 +1,8 @@
 #pragma once
 
+#include <variant>
+
+#include "runtime/function.hpp"
 #include "runtime/operations/builder.hpp"
 #include "runtime/operations/operations.hpp"
 
@@ -352,10 +355,59 @@ private:
 
 class Call : public TaggedOperation<Call> {
 public:
-    Call(const grammar::Call& call, std::ptrdiff_t stack_effect = 0);
-    Call(uint32_t func_idx, size_t addr, std::ptrdiff_t stack_effect = 0);
+    Call(const grammar::Call& call, const grammar::FunctionType& func_types);
+    Call(uint32_t func_idx, size_t addr, bool is_void);
 
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
+        return stack_effect_;
+    }
+
+private:
+    template <bool IS_VOID>
+    class Epilogue_ : public TaggedOperation<Epilogue_<IS_VOID>> {
+    public:
+        Epilogue_(uint32_t func_idx, size_t addr)
+            : TaggedOperation<Epilogue_>(addr), func_idx_(func_idx) {}
+
+        Continuation action(Instance& instance) override {
+            assert(false && "Use of deprecated Function!");
+        }
+        Continuation2 action2(Instance& instance,
+                              Value* stack_pointer) const override;
+
+    private:
+        uint32_t func_idx_;
+    };
+
+    uint32_t func_idx_;
+    std::ptrdiff_t stack_effect_;
+    std::variant<Epilogue_<true>, Epilogue_<false>> epilogue_;
+
+    friend class LocalAddConstCall;
+    friend class LocalSubConstCall;
+};
+
+template <bool IS_VOID>
+class CallIndirect : public TaggedOperation<CallIndirect<IS_VOID>> {
+public:
+    CallIndirect(const grammar::CallIndirect& call_indirect,
+                 const grammar::FunctionType& func_type)
+        : TaggedOperation<CallIndirect>(call_indirect.getAddress()),
+          signature_(Function::signatureFromType(func_type)),
+          stack_effect_(func_type.getStackEffect() - 1), epilogue_(*this) {
+        assert(call_indirect.getTableIdx() == 0);
+    }
+    CallIndirect(size_t signature)
+        : signature_(signature), stack_effect_(0), epilogue_(*this) {}
+
+    Continuation action(Instance& instance) override {
+        assert(false && "Use of deprecated Function!");
+    }
     Continuation2 action2(Instance& instance,
                           Value* stack_pointer) const override;
 
@@ -367,45 +419,11 @@ public:
 private:
     class Epilogue : public TaggedOperation<Epilogue> {
     public:
-        Epilogue(uint32_t func_idx, size_t addr);
-
-        Continuation action(Instance& instance) override;
-        Continuation2 action2(Instance& instance,
-                              Value* stack_pointer) const override;
-
-    private:
-        uint32_t func_idx_;
-    };
-
-    uint32_t func_idx_;
-    std::ptrdiff_t stack_effect_;
-    Epilogue epilogue_;
-
-    friend class LocalAddConstCall;
-    friend class LocalSubConstCall;
-};
-
-class CallIndirect : public TaggedOperation<CallIndirect> {
-public:
-    CallIndirect(const grammar::CallIndirect& call_indirect,
-                 const std::vector<grammar::FunctionType>& func_types);
-    CallIndirect(size_t signature);
-
-    Continuation action(Instance& instance) override;
-    Continuation2 action2(Instance& instance,
-                          Value* stack_pointer) const override;
-
-    std::ptrdiff_t getStackEffect(
-        const std::vector<grammar::FunctionType>& func_types) const override {
-        return stack_effect_;
-    }
-
-private:
-    class Epilogue : public OperationBase {
-    public:
         Epilogue(CallIndirect& parent) : parent_(parent) {}
 
-        Continuation action(Instance& instance) override;
+        Continuation action(Instance& instance) override {
+            assert(false && "Use of deprecated Function!");
+        }
         Continuation2 action2(Instance& instance,
                               Value* stack_pointer) const override;
 
