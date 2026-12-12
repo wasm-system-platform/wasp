@@ -164,15 +164,16 @@ Operation OperationBase::create(const grammar::Instruction& inst,
     case grammar::Nop::OPCODE:
         return arena_new<Nop>(arena, inst->as<grammar::Nop>());
     case grammar::Branch::OPCODE:
-        return arena_new<Branch>(arena, inst->as<grammar::Branch>(), targets);
+        return arena_new<Branch>(arena, inst->as<grammar::Branch>(), targets,
+                                 stack_height);
         break;
     case grammar::BranchIf::OPCODE:
         return arena_new<BranchIf>(arena, inst->as<grammar::BranchIf>(),
-                                   targets);
+                                   targets, stack_height);
         break;
     case grammar::BranchTable::OPCODE:
         return arena_new<BranchTable>(arena, inst->as<grammar::BranchTable>(),
-                                      targets);
+                                      targets, stack_height);
         break;
     case grammar::Call::OPCODE: {
         const grammar::Call& call = inst->as<grammar::Call>();
@@ -723,7 +724,7 @@ OperationBase::createFromVec3(const std::array<grammar::Instruction, 3>& vec,
 
         if (operation->getNext()->is<Builder::Placeholder>())
             operation->getNext()->as<Builder::Placeholder>().addBranch(
-                operation);
+                operation, stack_height);
 
         return operation;
     }

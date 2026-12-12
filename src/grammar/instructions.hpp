@@ -182,6 +182,8 @@ public:
         return instructions_;
     }
 
+    bool hasResult() const { return block_type_.hasResult(); }
+
     std::string toString() const override;
 
 private:
@@ -204,6 +206,8 @@ public:
     const std::vector<Instruction>& getInstruction() const {
         return instructions_;
     }
+
+    bool hasResult() const { return block_type_.hasResult(); }
 
     std::string toString() const override;
 

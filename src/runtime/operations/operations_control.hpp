@@ -41,11 +41,8 @@ public:
 
 class Block : public TaggedOperation<Block> {
 public:
-    static Collector
-    collect(const grammar::Block& inst, size_t stack_height,
-            const std::vector<grammar::FunctionType>& func_types,
-            Operations& targets,
-            std::pmr::polymorphic_allocator<std::byte>& arena);
+    static Collector collect(const grammar::Block& inst, size_t stack_height,
+                             Builder& builder);
 
     Continuation action(Instance& instance) override;
     Continuation2 action2(Instance& instance,
@@ -53,7 +50,7 @@ public:
 
     std::ptrdiff_t
     getStackEffect(const std::vector<grammar::FunctionType>&) const override {
-        return 0;
+        return result_arity_;
     }
 
 protected:
@@ -64,8 +61,10 @@ private:
     public:
         Collector_(const std::vector<grammar::Instruction>& instructions,
                    const std::vector<grammar::FunctionType>& func_types,
-                   size_t start_height, Operation block, Operations& targets)
-            : CollectorBase(instructions, func_types, start_height, 0),
+                   size_t start_height, size_t result_arity, Operation block,
+                   Operations& targets)
+            : CollectorBase(instructions, func_types, start_height,
+                            result_arity),
               block_(block), targets_(targets) {}
 
         Operation finish() override;
@@ -75,6 +74,7 @@ private:
         Operations& targets_;
     };
 
+    size_t result_arity_ = 0;
     Operation body_;
 };
 
@@ -87,7 +87,7 @@ public:
 
     std::ptrdiff_t
     getStackEffect(const std::vector<grammar::FunctionType>&) const override {
-        return 0;
+        return result_arity_;
     }
 
     Operation getBody() const { return body_; }
@@ -100,8 +100,10 @@ private:
     public:
         Collector_(const std::vector<grammar::Instruction>& instructions,
                    const std::vector<grammar::FunctionType>& func_types,
-                   size_t start_height, Operation loop, Operations& targets)
-            : CollectorBase(instructions, func_types, start_height, 0),
+                   size_t start_height, size_t result_arity, Operation loop,
+                   Operations& targets)
+            : CollectorBase(instructions, func_types, start_height,
+                            result_arity),
               loop_(loop), targets_(targets) {}
 
         Operation finish() override;
@@ -111,6 +113,7 @@ private:
         Operations& targets_;
     };
 
+    size_t result_arity_ = 0;
     Operation body_;
 };
 
@@ -125,27 +128,26 @@ public:
         auto* if_then =
             arena_new<Derived>(builder.getArena(), std::forward<Args>(args)...);
 
-        if_then->next_ = builder.createPlaceholder();
-
-        Operations& targets = builder.getTargets();
-        targets.insert(targets.begin(), if_then->next_);
-
         constexpr std::size_t result_arity = HAS_RESULT ? 1 : 0;
+        const std::ptrdiff_t entry_height =
+            static_cast<std::ptrdiff_t>(stack_height) + Derived::STACK_EFFECT;
 
-        if (static_cast<std::ptrdiff_t>(stack_height) + Derived::STACK_EFFECT <
-            0) {
+        if (entry_height < 0) {
             fmt::println("oof: {} + {}",
                          static_cast<std::ptrdiff_t>(stack_height),
                          Derived::STACK_EFFECT);
         }
-        assert(static_cast<std::ptrdiff_t>(stack_height) +
-                   Derived::STACK_EFFECT >=
-               0);
+        assert(entry_height >= 0);
+
+        if_then->next_ = builder.createPlaceholder(
+            static_cast<size_t>(entry_height) + result_arity, result_arity);
+
+        Operations& targets = builder.getTargets();
+        targets.insert(targets.begin(), if_then->next_);
 
         return std::make_unique<Collector_>(
             inst.getThenExpr().getInstructions(), builder.getFuncTypes(),
-            static_cast<std::ptrdiff_t>(stack_height) + Derived::STACK_EFFECT,
-            result_arity, if_then, targets);
+            static_cast<size_t>(entry_height), result_arity, if_then, targets);
     }
 
     std::ptrdiff_t
@@ -212,25 +214,27 @@ public:
         auto* if_else =
             arena_new<Derived>(builder.getArena(), std::forward<Args>(args)...);
 
-        if_else->next_ = builder.createPlaceholder();
+        constexpr size_t result_arity = HAS_RESULT ? 1 : 0;
+        const std::ptrdiff_t entry_height =
+            static_cast<std::ptrdiff_t>(stack_height) + Derived::STACK_EFFECT;
+        assert(entry_height >= 0);
+
+        if_else->next_ = builder.createPlaceholder(
+            static_cast<size_t>(entry_height) + result_arity, result_arity);
 
         Operations& targets = builder.getTargets();
         targets.insert(targets.begin(), if_else->next_);
 
         const auto& func_types = builder.getFuncTypes();
-        constexpr size_t result_arity = HAS_RESULT ? 1 : 0;
 
         return {std::make_unique<ThenCollector_>(
                     inst.getThenExpr().getInstructions(), func_types,
-                    static_cast<std::ptrdiff_t>(stack_height) +
-                        Derived::STACK_EFFECT,
-                    result_arity, if_else, targets),
+                    static_cast<size_t>(entry_height), result_arity, if_else,
+                    targets),
 
                 std::make_unique<ElseCollector_>(
                     inst.getElseExpr().getInstructions(), func_types,
-                    static_cast<std::ptrdiff_t>(stack_height) +
-                        Derived::STACK_EFFECT,
-                    result_arity, if_else)};
+                    static_cast<size_t>(entry_height), result_arity, if_else)};
     }
 
     std::ptrdiff_t
@@ -300,7 +304,8 @@ public:
 
 class Branch : public TaggedOperation<Branch> {
 public:
-    Branch(const grammar::Branch& branch, Operations& targets);
+    Branch(const grammar::Branch& branch, Operations& targets,
+           size_t stack_height);
 
     Continuation action(Instance& instance) override;
     Continuation2 action2(Instance& instance,
@@ -317,7 +322,8 @@ public:
     static Continuation impl(BranchIf& br_if, Instance& instance,
                              Continuation next, Value cond);
 
-    BranchIf(const grammar::BranchIf& br_if, Operations& targets);
+    BranchIf(const grammar::BranchIf& br_if, Operations& targets,
+             size_t stack_height);
 
     void setTarget(Operation target) { target_ = target; }
 
@@ -337,7 +343,8 @@ private:
 
 class BranchTable : public TaggedOperation<BranchTable> {
 public:
-    BranchTable(const grammar::BranchTable& br_table, Operations& targets);
+    BranchTable(const grammar::BranchTable& br_table, Operations& targets,
+                size_t stack_height);
 
     Continuation action(Instance& instance) override;
     Continuation2 action2(Instance& instance,

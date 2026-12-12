@@ -2,6 +2,7 @@
 
 #include "runtime/operations/operations.hpp"
 #include <cassert>
+#include <cstring>
 
 namespace runtime::operations {
 
@@ -12,14 +13,35 @@ class Builder {
 public:
     class Placeholder : public TaggedOperation<Placeholder> {
     public:
-        void addSource(Operation source) { sources_.push_back(source); }
-        void addBranch(Operation branch) { branches_.push_back(branch); }
+        Placeholder(size_t stack_height, size_t arity)
+            : stack_height_(stack_height), arity_(arity) {}
 
-        virtual Continuation2 action2(Instance&, Value*) const override {
-            for (const auto source : sources_) {
-                fmt::println("oof: {}", source->getName());
+        void addBranch(Operation branch, size_t stack_height) {
+            const size_t drop =
+                stack_height > stack_height_ ? stack_height - stack_height_ : 0;
+            branches_.push_back({branch, drop});
+        }
+
+        Continuation2 action2(Instance&, Value* stack_pointer) const override {
+            return {next_, stack_pointer};
+        }
+
+        Value* normalize(Value* stack_pointer,
+                         const OperationBase* branch) const {
+            size_t drop = 0;
+            for (const BranchEntry& entry : branches_) {
+                if (entry.branch == branch) {
+                    drop = entry.drop;
+                    break;
+                }
             }
-            assert(false && "This instruction should have been replaced!");
+
+            Value* target = stack_pointer - drop;
+            if (drop > 0 && arity_ > 0)
+                std::memmove(target - arity_, stack_pointer - arity_,
+                             arity_ * sizeof(Value));
+
+            return target;
         }
 
         std::ptrdiff_t getStackEffect(const std::vector<grammar::FunctionType>&
@@ -27,12 +49,18 @@ public:
             return 0;
         }
 
-        const std::vector<Operation>& getSources() const { return sources_; }
-        const std::vector<Operation>& getBranches() const { return branches_; }
+        size_t getStackHeight() const { return stack_height_; }
+        size_t getArity() const { return arity_; }
 
     private:
-        std::vector<Operation> sources_;
-        std::vector<Operation> branches_;
+        struct BranchEntry {
+            Operation branch;
+            size_t drop;
+        };
+
+        size_t stack_height_;
+        size_t arity_;
+        std::vector<BranchEntry> branches_;
     };
 
     Builder(const std::vector<grammar::Instruction>& instructions,
@@ -52,8 +80,8 @@ public:
         return func_types_;
     }
 
-    Operation createPlaceholder() {
-        placeholders_.push_back(new Placeholder());
+    Operation createPlaceholder(size_t stack_height, size_t arity) {
+        placeholders_.push_back(new Placeholder(stack_height, arity));
         return placeholders_.back();
     }
 
@@ -79,8 +107,6 @@ private:
     std::array<Collector, 2>
     createCollectors(const std::array<grammar::Instruction, 2>& vec,
                      size_t stack_height);
-
-    void skipPlaceholders();
 
     const std::vector<grammar::Instruction>& instructions_;
     const std::vector<grammar::FunctionType>& func_types_;

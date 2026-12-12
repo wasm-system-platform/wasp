@@ -1,5 +1,6 @@
 #include "runtime/operations/triplets.hpp"
 #include "runtime/instance.hpp"
+#include "runtime/operations/builder.hpp"
 
 namespace runtime::operations {
 
@@ -44,6 +45,10 @@ Continuation2 I32LocalSetConstBranch::action2(Instance& instance,
         instance.getActiveContext().getEpilogues().size(),
         instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
         immediate_, local_offset_);
+
+    if (next_ && next_->is<Builder::Placeholder>())
+        stack_pointer =
+            next_->as<Builder::Placeholder>().normalize(stack_pointer, this);
 
     return {next_, stack_pointer};
 }

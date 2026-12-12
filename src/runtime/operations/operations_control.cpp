@@ -37,20 +37,24 @@ Continuation2 Block::action2(Instance& instance, Value* stack_pointer) const {
 }
 
 Collector Block::collect(const grammar::Block& inst, size_t stack_height,
-                         const std::vector<grammar::FunctionType>& func_types,
-                         Operations& targets,
-                         std::pmr::polymorphic_allocator<std::byte>& arena) {
+                         Builder& builder) {
     class Constructor : public Block {
     public:
         Constructor() {}
     };
-    auto block = arena_new<Constructor>(arena);
-    block->next_ = arena_new<Nop>(arena, block->addr_);
+    const size_t result_arity = inst.hasResult() ? 1 : 0;
 
+    auto block = arena_new<Constructor>(builder.getArena());
+    block->result_arity_ = result_arity;
+    block->next_ =
+        builder.createPlaceholder(stack_height + result_arity, result_arity);
+
+    Operations& targets = builder.getTargets();
     targets.insert(targets.begin(), block->next_);
 
-    return std::make_unique<Collector_>(inst.getInstruction(), func_types,
-                                        stack_height, block, targets);
+    return std::make_unique<Collector_>(inst.getInstruction(),
+                                        builder.getFuncTypes(), stack_height,
+                                        result_arity, block, targets);
 }
 
 Operation Block::Collector_::finish() {
@@ -66,17 +70,21 @@ Collector Loop::collect(const grammar::Loop& inst, size_t stack_height,
     public:
         Constructor() {}
     };
+    const size_t result_arity = inst.hasResult() ? 1 : 0;
 
     auto loop = arena_new<Constructor>(builder.getArena());
-    loop->next_ = builder.createPlaceholder();
+    loop->result_arity_ = result_arity;
+    loop->next_ =
+        builder.createPlaceholder(stack_height + result_arity, result_arity);
 
-    Operation start = builder.createPlaceholder();
+    /* Branches to a loop target use the loop's entry height and no results. */
+    Operation start = builder.createPlaceholder(stack_height, 0);
     Operations& targets = builder.getTargets();
     targets.insert(targets.begin(), start);
 
-    auto collector = std::make_unique<Collector_>(inst.getInstruction(),
-                                                  builder.getFuncTypes(),
-                                                  stack_height, loop, targets);
+    auto collector = std::make_unique<Collector_>(
+        inst.getInstruction(), builder.getFuncTypes(), stack_height,
+        result_arity, loop, targets);
     collector->add(start);
 
     return collector;
@@ -93,10 +101,11 @@ Continuation Loop::action(Instance& instance) {
     return body_->action(instance);
 }
 
-Branch::Branch(const grammar::Branch& branch, Operations& targets) {
+Branch::Branch(const grammar::Branch& branch, Operations& targets,
+               size_t stack_height) {
     next_ = targets[branch.getLabelIdx()];
     if (next_->is<Builder::Placeholder>())
-        next_->as<Builder::Placeholder>().addBranch(this);
+        next_->as<Builder::Placeholder>().addBranch(this, stack_height);
 }
 
 Continuation Branch::action(Instance& instance) {
@@ -111,16 +120,20 @@ Continuation2 Branch::action2(Instance& instance, Value* stack_pointer) const {
           getFormattedAddress(instance),
           next_ ? next_->getFormattedAddress(instance) : "end");
 
+    if (next_ && next_->is<Builder::Placeholder>())
+        stack_pointer =
+            next_->as<Builder::Placeholder>().normalize(stack_pointer, this);
+
     return {next_, stack_pointer};
 }
 
-BranchIf::BranchIf(const grammar::BranchIf& br_if, Operations& targets)
+BranchIf::BranchIf(const grammar::BranchIf& br_if, Operations& targets,
+                   size_t stack_height)
     : TaggedOperation<BranchIf>(br_if.getAddress()),
       target_(targets[br_if.getLabelIdx()]) {
-    /* Loops use placeholders that are patched after the body is built. Block
-     * targets are already concrete end markers. */
     if (target_->is<Builder::Placeholder>())
-        target_->as<Builder::Placeholder>().addBranch(this);
+        target_->as<Builder::Placeholder>().addBranch(
+            this, stack_height > 0 ? stack_height - 1 : 0);
 }
 
 Continuation BranchIf::action(Instance& instance) {
@@ -137,15 +150,27 @@ Continuation2 BranchIf::action2(Instance& instance,
                   target_->getFormattedAddress(instance),
                   stack_pointer[-1].i32);
 
-    if (stack_pointer[-1].i32)
-        return {target_, stack_pointer - 1};
+    if (stack_pointer[-1].i32) {
+        Value* target_stack_pointer = stack_pointer - 1;
+        if (target_->is<Builder::Placeholder>())
+            target_stack_pointer =
+                target_->as<Builder::Placeholder>().normalize(
+                    target_stack_pointer, this);
+        return {target_, target_stack_pointer};
+    }
 
     return {next_, stack_pointer - 1};
 }
 
 BranchTable::BranchTable(const grammar::BranchTable& br_table,
-                         Operations& containers)
-    : label_indices_(br_table.getLabelIndices()), targets_(containers) {}
+                         Operations& containers, size_t stack_height)
+    : label_indices_(br_table.getLabelIndices()), targets_(containers) {
+    for (Operation target : targets_) {
+        if (target->is<Builder::Placeholder>())
+            target->as<Builder::Placeholder>().addBranch(
+                this, stack_height > 0 ? stack_height - 1 : 0);
+    }
+}
 
 Continuation BranchTable::action(Instance& instance) {
     uint32_t idx = static_cast<uint32_t>(instance.getActiveContext().pop().i32);
@@ -174,7 +199,12 @@ Continuation2 BranchTable::action2(Instance& instance,
           getFormattedAddress(instance), label_idx,
           target ? target->getFormattedAddress(instance) : "end");
 
-    return {target, stack_pointer - 1};
+    Value* target_stack_pointer = stack_pointer - 1;
+    if (target->is<Builder::Placeholder>())
+        target_stack_pointer = target->as<Builder::Placeholder>().normalize(
+            target_stack_pointer, this);
+
+    return {target, target_stack_pointer};
 }
 
 Call::Call(const grammar::Call& call, const grammar::FunctionType& func_type)

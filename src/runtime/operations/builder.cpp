@@ -105,10 +105,8 @@ Operation Builder::build() {
         Operation result = std::get<0>(collectors.back())->finish();
         collectors.pop_back();
 
-        if (collectors.size() == 0) {
-            skipPlaceholders();
+        if (collectors.size() == 0)
             return result;
-        }
 
         if (result)
             std::get<0>(collectors.back())->add(result);
@@ -130,8 +128,8 @@ std::array<Collector, 2>
 Builder::createCollectors(const grammar::Instruction& inst,
                           size_t stack_height) {
     if (inst->is<grammar::Block>()) {
-        return {Block::collect(inst->as<grammar::Block>(), stack_height,
-                               func_types_, targets_, arena_)};
+        return {
+            Block::collect(inst->as<grammar::Block>(), stack_height, *this)};
     } else if (inst->is<grammar::Loop>()) {
         return {Loop::collect(inst->as<grammar::Loop>(), stack_height, *this)};
     } else if (inst->is<grammar::IfElse>()) {
@@ -188,30 +186,7 @@ Builder::createCollectors(const std::array<grammar::Instruction, 2>& vec,
     }
 }
 
-void Builder::skipPlaceholders() {
-    for (auto placeholder : std::views::reverse(placeholders_)) {
-        for (auto source : placeholder->as<Placeholder>().getSources()) {
-            Operation next = placeholder->getNext();
-            if (next && next->is<Placeholder>()) {
-                assert(next != placeholder);
-                next->as<Placeholder>().addSource(source);
-            }
-
-            source->setNext(next);
-        }
-
-        for (auto branch : placeholder->as<Placeholder>().getBranches()) {
-            if (branch->is<BranchIf>())
-                branch->as<BranchIf>().setTarget(placeholder->getNext());
-            else
-                branch->setNext(placeholder->getNext());
-        }
-    }
-}
-
 void CollectorBase::add(Operation next) {
-    std::unordered_set<Operation> visited;
-
     for (auto it = next; it; it = it->getNext()) {
         operations_.push_back(it);
 
@@ -223,10 +198,6 @@ void CollectorBase::add(Operation next) {
 }
 
 Operation CollectorBase::do_finish() {
-    /* `unreachable` and `return` are stack-polymorphic terminators: a block
-     * ending in one satisfies any declared result height even though the
-     * linear stack tracker sees no value. Blocks append their end marker Nop,
-     * so ignore trailing Nops when looking for the terminator. */
     size_t last = operations_.size();
     while (last > 0 && (dynamic_cast<Nop*>(operations_[last - 1]) != nullptr ||
                         dynamic_cast<Builder::Placeholder*>(
@@ -249,11 +220,6 @@ Operation CollectorBase::do_finish() {
         if (operations_[i]->is<Branch>() ||
             operations_[i]->is<I32LocalSetConstBranch>())
             continue;
-
-        if (operations_[i + 1]->is<Builder::Placeholder>()) {
-            operations_[i + 1]->as<Builder::Placeholder>().addSource(
-                operations_[i]);
-        }
 
         /* Skip all no ops */
         if (operations_[i + 1]->is<Loop>()) {
