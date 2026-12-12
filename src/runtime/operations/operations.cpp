@@ -1197,6 +1197,38 @@ F32Load::F32Load(const grammar::F32Load& f32_load)
     : offset_(f32_load.getMemArg().getOffset()),
       align_(f32_load.getMemArg().getAlign()) {}
 
+Continuation2 F32Load::action2(Instance& instance, Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    float value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {
+                trap(instance, "f32.load out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
+    }
+
+    TRACE("[{:3}] {}: f32.load {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = value;
+    return {next_, stack_pointer};
+}
+
 Continuation F32Load::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
