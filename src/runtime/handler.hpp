@@ -101,6 +101,8 @@ private:
         Epilogue(PageFault& parent) : parent_(parent) {}
 
         operations::Continuation action(Instance& instance) override;
+        operations::Continuation2 action2(Instance& instance,
+                                          Value* stack_pointer) const override;
 
     private:
         PageFault& parent_;

@@ -178,6 +178,22 @@ operations::Continuation PageFault::Epilogue::action(Instance& instance) {
     return nullptr;
 }
 
+operations::Continuation2
+PageFault::Epilogue::action2(Instance& instance, Value* stack_pointer) const {
+    Kernel& kernel = instance.as<Kernel>();
+    auto suspended_instance = kernel.resume();
+
+    Function& page_fault_handler =
+        instance.getGlobalState().getFunction(parent_.handler_idx_);
+    stack_pointer = page_fault_handler.leaveFrameVoid(stack_pointer);
+
+    if (suspended_instance.is<Process>() &&
+        !kernel.controller_->getInterruptsEnabled())
+        fmt::println("warning: interrupts are still disabled after page fault");
+
+    return {nullptr, stack_pointer};
+}
+
 /******************/
 /* Signal Handler */
 /******************/

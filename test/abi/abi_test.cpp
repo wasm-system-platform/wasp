@@ -1,0 +1,27 @@
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <memory>
+#include <string>
+
+#include "runtime/kernel.hpp"
+#include "test_config.hpp"
+
+namespace wasptest {
+namespace {
+
+TEST(AbiMmu, HandlesPageFaultsAndBulkMemory) {
+    const std::string path =
+        std::string(WASP_TEST_PROGRAM_DIR) + "/abi_mmu.wasm";
+
+    Expected<std::shared_ptr<runtime::Kernel>> kernel =
+        runtime::Kernel::create(path);
+    ASSERT_TRUE(kernel) << kernel.error().toString();
+
+    Expected<std::int32_t> result = (*kernel)->callRet("abi_test", 0, 0);
+    ASSERT_TRUE(result) << result.error().toString();
+    EXPECT_EQ(0, *result);
+}
+
+} // namespace
+} // namespace wasptest

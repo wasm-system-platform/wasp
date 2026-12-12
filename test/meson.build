@@ -135,6 +135,23 @@ trap_programs = {
   'unreachable': 'programs/unreachable.c',
 }
 
+# ABI programs are standalone WebAssembly modules that exercise WASP-specific
+# host interfaces. They are not linked natively and are not part of the
+# result-comparison program registry.
+abi_programs = {
+  'abi_mmu': 'abi/programs/mmu.c',
+}
+
+abi_cflags = [
+  '--target=wasm32',
+  '-O1',
+  '-nostdlib',
+  '-Wl,--no-entry',
+  '-Wl,--import-memory',
+  '-Wl,-z,stack-size=65536',
+  '-Wl,--initial-memory=2097152',
+]
+
 program_declarations = ''
 program_targets = []
 native_programs = []
@@ -145,6 +162,16 @@ foreach name, source : trap_programs
     input: files(source),
     output: name + '.wasm',
     command: [wasm_cc, wasm_cflags, '-o', '@OUTPUT@', '@INPUT@'],
+    build_by_default: true,
+  )
+endforeach
+
+foreach name, source : abi_programs
+  program_targets += custom_target(
+    name + '_wasm',
+    input: files(source),
+    output: name + '.wasm',
+    command: [wasm_cc, abi_cflags, '-o', '@OUTPUT@', '@INPUT@'],
     build_by_default: true,
   )
 endforeach
@@ -232,6 +259,19 @@ test(
   'C program performance tests',
   performance_exe,
   suite: 'performance',
+)
+
+abi_exe = executable(
+  'wasm-sp-abi-tests',
+  sources: 'abi/abi_test.cpp',
+  dependencies: [gtest_dep, gtest_main_dep, sp_dep],
+  include_directories: test_include,
+)
+
+test(
+  'ABI tests',
+  abi_exe,
+  suite: 'abi',
 )
 
 # Keep the original Ackermann test and benchmark untouched.
