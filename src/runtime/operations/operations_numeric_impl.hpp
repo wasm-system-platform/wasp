@@ -189,7 +189,7 @@ inline Value F32ReinterpretI32::impl(F32ReinterpretI32& f32_reinterpret_i32,
     (void)f32_reinterpret_i32;
     (void)instance;
 
-    Value out = static_cast<float>(in.i32);
+    Value out = std::bit_cast<float>(in.i32);
     TRACE_VERBOSE("[{:3}] {}: f32.reinterpret_i32: ({}) -> ({})",
                   instance.getActiveContext().getEpilogues().size(),
                   instance.getGlobalState().getDebugInfo().getFormattedLocation(

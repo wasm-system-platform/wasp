@@ -223,6 +223,19 @@ Continuation2 F64Neg::action2(Instance& instance, Value* stack_pointer) const {
     return {next_, stack_pointer};
 }
 
+Continuation2 F32ReinterpretI32::action2(Instance& instance,
+                                         Value* stack_pointer) const {
+    const int32_t bits = stack_pointer[-1].i32;
+    const float result = std::bit_cast<float>(bits);
+
+    TRACE_VERBOSE("[{:3}] {}: f32.reinterpret_i32: ({}) -> ({})",
+                  instance.getActiveContext().getEpilogues().size(),
+                  getFormattedAddress(instance), bits, result);
+
+    stack_pointer[-1] = result;
+    return {next_, stack_pointer};
+}
+
 Continuation2 I32ReinterpretF32::action2(Instance& instance,
                                          Value* stack_pointer) const {
     const float value = stack_pointer[-1].f32;
