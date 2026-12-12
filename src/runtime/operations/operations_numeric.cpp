@@ -74,6 +74,18 @@ Continuation2 F64Const::action2(Instance& instance,
     return {next_, stack_pointer + 1};
 }
 
+Continuation2 F64PromoteF32::action2(Instance& instance,
+                                     Value* stack_pointer) const {
+    const double result = static_cast<double>(stack_pointer[-1].f32);
+
+    TRACE_VERBOSE("[{:3}] {}: f64.promote_f32: ({}) -> ({})",
+                  instance.getActiveContext().getEpilogues().size(),
+                  getFormattedAddress(instance), stack_pointer[-1].f32, result);
+
+    stack_pointer[-1] = result;
+    return {next_, stack_pointer};
+}
+
 Continuation2 F64NotEqual::action2(Instance& instance,
                                    Value* stack_pointer) const {
     const int32_t result = stack_pointer[-2].f64 != stack_pointer[-1].f64;

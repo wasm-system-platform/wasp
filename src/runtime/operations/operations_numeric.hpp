@@ -1095,6 +1095,13 @@ public:
 class F64PromoteF32 : public TaggedOperation<F64PromoteF32> {
 public:
     Continuation action(Instance& instance) override;
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
+        return 0;
+    }
 };
 
 class I32ReinterpretF32 : public GenericOperation<I32ReinterpretF32> {
