@@ -853,6 +853,14 @@ public:
 
     F64Neg(const grammar::F64Neg& f64_neg)
         : GenericOperation<F64Neg>(f64_neg.getAddress()) {}
+
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
+        return 0;
+    }
 };
 
 class F64Add : public GenericOperation<F64Add> {
