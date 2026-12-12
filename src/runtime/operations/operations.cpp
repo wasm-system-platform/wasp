@@ -1109,10 +1109,16 @@ Continuation2 I32Load::action2(Instance& instance, Value* stack_pointer) const {
                 trap(instance, "i32.load out of bounds memory address", addr_),
                 stack_pointer};
     } else {
-        return {trap(instance,
-                     "i32.load virtual memory is not supported by action2",
-                     addr_),
-                stack_pointer};
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
     }
 
     TRACE("[{:3}] {}: i32.load {} {}: ({}) -> ({})",
@@ -1340,10 +1346,16 @@ Continuation2 I32Load8Unsigned::action2(Instance& instance,
                          addr_),
                     stack_pointer};
     } else {
-        return {trap(instance,
-                     "i32.load8_u virtual memory is not supported by action2",
-                     addr_),
-                stack_pointer};
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
     }
 
     TRACE("[{:3}] {}: i32.load8_u {} {}: ({}) -> ({})",
@@ -1830,18 +1842,15 @@ Continuation2 I32Store::action2(Instance& instance,
                              ? instance.as<Kernel>()
                              : instance.as<Process>().getKernel();
         MemoryManagementUnit& mmu = kernel.getMMU();
-        if (!mmu.store(offset, value)) {
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, value, &faulting_addr)) {
             // repeat the operation after handling the page fault
             instance.getActiveContext().getEpilogues().push(this);
 
             // trigger page fault handling
-            return mmu.fault2(instance, stack_pointer, offset, true);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
         }
-
-        return {trap(instance,
-                     "i32.store virtual memory is not supported by action2",
-                     addr_),
-                stack_pointer};
     }
 
     TRACE("[{:3}] {}: i32.store {} {}: ({}, {}) -> ()",
@@ -2006,10 +2015,17 @@ Continuation2 I32Store8::action2(Instance& instance,
                          addr_),
                     stack_pointer};
     } else {
-        return {trap(instance,
-                     "i32.store8 virtual memory is not supported by action2",
-                     addr_),
-                stack_pointer};
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, static_cast<uint8_t>(value & 0xFF),
+                       &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
     }
 
     TRACE("[{:3}] {}: i32.store8 {} {}: ({}, {}) -> ()",

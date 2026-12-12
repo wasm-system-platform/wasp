@@ -72,12 +72,17 @@ public:
     /* Memory access */
     template <typename T> Errno ptr(uint32_t virt_addr, T** ptr_out);
 
-    template <Scalar T> bool load(uint32_t virt_addr, T& value_out) {
+    template <Scalar T>
+    bool load(uint32_t virt_addr, T& value_out,
+              uint32_t* faulting_addr = nullptr) {
         uint32_t offset0;
 
         if (!tables_[active_idx_].translate(virt_addr, offset0,
-                                            AccessType::READ))
+                                            AccessType::READ)) {
+            if (faulting_addr)
+                *faulting_addr = virt_addr;
             return false;
+        }
 
         uint32_t page_offset = virt_addr & WPAGE_MASK;
 
@@ -92,8 +97,11 @@ public:
         uint32_t offset1;
 
         if (!tables_[active_idx_].translate(virt_addr2, offset1,
-                                            AccessType::READ))
+                                            AccessType::READ)) {
+            if (faulting_addr)
+                *faulting_addr = virt_addr2;
             return false;
+        }
 
         uint8_t* ptr0;
         uint8_t* ptr1;
@@ -145,12 +153,16 @@ public:
         return true;
     }
 
-    template <Scalar T> bool store(uint32_t virt_addr, T value) {
+    template <Scalar T>
+    bool store(uint32_t virt_addr, T value, uint32_t* faulting_addr = nullptr) {
         uint32_t offset0;
 
         if (!tables_[active_idx_].translate(virt_addr, offset0,
-                                            AccessType::WRITE))
+                                            AccessType::WRITE)) {
+            if (faulting_addr)
+                *faulting_addr = virt_addr;
             return false;
+        }
 
         uint32_t page_offset = virt_addr & WPAGE_MASK;
 
@@ -165,8 +177,11 @@ public:
         uint32_t offset1;
 
         if (!tables_[active_idx_].translate(virt_addr2, offset1,
-                                            AccessType::WRITE))
+                                            AccessType::WRITE)) {
+            if (faulting_addr)
+                *faulting_addr = virt_addr2;
             return false;
+        }
 
         uint8_t* ptr0;
         uint8_t* ptr1;
