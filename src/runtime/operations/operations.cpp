@@ -1911,10 +1911,19 @@ Continuation2 I64Store::action2(Instance& instance,
                 trap(instance, "i64.store out of bounds memory address", addr_),
                 stack_pointer};
     } else {
-        return {trap(instance,
-                     "i64.store virtual memory is not supported by action2",
-                     addr_),
-                stack_pointer};
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, value, &faulting_addr)) {
+            // repeat the operation after handling the page fault
+            instance.getActiveContext().getEpilogues().push(this);
+
+            // trigger page fault handling
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
     }
 
     TRACE("[{:3}] {}: i64.store {} {}: ({}, {}) -> ()",
