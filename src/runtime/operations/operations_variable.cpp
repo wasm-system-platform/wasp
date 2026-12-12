@@ -1,5 +1,6 @@
 #include "runtime/operations/operations_variable.hpp"
 #include "runtime/instance.hpp"
+#include "runtime/operations/operations_variable_impl.hpp"
 
 namespace runtime::operations {
 
