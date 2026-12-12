@@ -873,6 +873,14 @@ public:
 
     F64Add(const grammar::F64Add& f64_add)
         : GenericOperation<F64Add>(f64_add.getAddress()) {}
+
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
+        return -1;
+    }
 };
 
 class F64Sub : public GenericOperation<F64Sub> {

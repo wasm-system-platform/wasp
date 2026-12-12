@@ -74,6 +74,18 @@ Continuation2 F64Const::action2(Instance& instance,
     return {next_, stack_pointer + 1};
 }
 
+Continuation2 F64Add::action2(Instance& instance, Value* stack_pointer) const {
+    const double result = stack_pointer[-2].f64 + stack_pointer[-1].f64;
+
+    TRACE("[{:3}] {}: f64.add: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), stack_pointer[-2].f64,
+          stack_pointer[-1].f64, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation2 F64Neg::action2(Instance& instance, Value* stack_pointer) const {
     const double result = -stack_pointer[-1].f64;
 
