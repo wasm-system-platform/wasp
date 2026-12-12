@@ -17,6 +17,4 @@ __attribute__((noinline)) int f64_neg_take2(double value) {
 typedef int (*f64_neg_fn)(double);
 static f64_neg_fn f64_neg_table[2] = {f64_neg_take1, f64_neg_take2};
 
-int main(void) {
-    return f64_neg_table[f64_neg_index & 1](1.5) & 0xff;
-}
+int main(void) { return f64_neg_table[f64_neg_index & 1](1.5) & 0xff; }
