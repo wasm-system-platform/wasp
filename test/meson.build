@@ -141,6 +141,7 @@ trap_programs = {
 abi_programs = {
   'abi_mmu': 'abi/programs/mmu.c',
   'abi_interrupt': 'abi/programs/interrupt.c',
+  'abi_i64_store': 'abi/programs/i64_store.c',
 }
 
 abi_cflags = [

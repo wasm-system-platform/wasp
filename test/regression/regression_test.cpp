@@ -145,6 +145,26 @@ TEST(ProgramInstructions, BulkMemoryUsesFillAndCopy) {
     EXPECT_TRUE(found_copy) << "bulk_memory.wasm does not contain memory.copy";
 }
 
+TEST(ProgramInstructions, AbiI64StoreUsesI64Store) {
+    const std::vector<std::uint8_t> bytes = readWasmFile("abi_i64_store.wasm");
+    ASSERT_FALSE(bytes.empty()) << "failed to read abi_i64_store.wasm";
+
+    ByteCursor cursor(bytes);
+    Expected<grammar::Module> module = grammar::Module::parse(cursor);
+    ASSERT_TRUE(module) << module.error().toString();
+
+    bool found = false;
+    for (const grammar::Function& function :
+         module->getCodeSection().getFunctions()) {
+        if (containsInstruction<grammar::I64Store>(function.getBody())) {
+            found = true;
+            break;
+        }
+    }
+
+    EXPECT_TRUE(found) << "abi_i64_store.wasm does not contain i64.store";
+}
+
 TEST(ProgramTraps, UnreachableTerminatesExecution) {
     const ProgramSpec spec{"unreachable", "unreachable.wasm", nullptr};
 
