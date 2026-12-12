@@ -1174,6 +1174,14 @@ public:
 
     static OutType impl(F64ReinterpretI64& f64_reinterpret_i64,
                         Instance& instance, Value in);
+
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
+        return 0;
+    }
 };
 
 class I32Extend8Signed : public TaggedOperation<I32Extend8Signed> {

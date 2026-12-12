@@ -1,5 +1,7 @@
 #pragma once
 
+#include <bit>
+
 #include "runtime/operations/operations_impl.hpp"
 #include "runtime/operations/operations_numeric.hpp"
 
@@ -216,7 +218,7 @@ inline Value F64ReinterpretI64::impl(F64ReinterpretI64& f64_reinterpret_i64,
     (void)f64_reinterpret_i64;
     (void)instance;
 
-    Value out = static_cast<double>(in.i64);
+    Value out = std::bit_cast<double>(in.i64);
     TRACE_VERBOSE("[{:3}] {}: f64.reinterpret_i64: ({}) -> ({})",
                   instance.getActiveContext().getEpilogues().size(),
                   instance.getGlobalState().getDebugInfo().getFormattedLocation(
