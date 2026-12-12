@@ -74,6 +74,32 @@ Continuation2 F64Const::action2(Instance& instance,
     return {next_, stack_pointer + 1};
 }
 
+Continuation2
+I32TruncateSaturateF64Signed::action2(Instance& instance,
+                                      Value* stack_pointer) const {
+    const double value = stack_pointer[-1].f64;
+
+    int32_t result;
+    if (std::isnan(value)) {
+        result = 0;
+    } else if (value <=
+               static_cast<double>(std::numeric_limits<int32_t>::min())) {
+        result = std::numeric_limits<int32_t>::min();
+    } else if (value >=
+               static_cast<double>(std::numeric_limits<int32_t>::max()) + 1.0) {
+        result = std::numeric_limits<int32_t>::max();
+    } else {
+        result = static_cast<int32_t>(value);
+    }
+
+    TRACE("[{:3}] {}: i32.trunc_sat_f64_s: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), value, result);
+
+    stack_pointer[-1] = result;
+    return {next_, stack_pointer};
+}
+
 Continuation2 F64ConvertI32Unsigned::action2(Instance& instance,
                                              Value* stack_pointer) const {
     const uint32_t value = static_cast<uint32_t>(stack_pointer[-1].i32);

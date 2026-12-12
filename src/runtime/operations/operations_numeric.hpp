@@ -1089,6 +1089,14 @@ public:
         const grammar::I32TruncateSaturateF64Signed& i32_trunc_sat_f64_s)
         : GenericOperation<I32TruncateSaturateF64Signed>(
               i32_trunc_sat_f64_s.getAddress()) {}
+
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
+        return 0;
+    }
 };
 
 class I32TruncateSaturateF64Unsigned
