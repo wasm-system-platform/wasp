@@ -1694,6 +1694,25 @@ Continuation2 I64DivideSigned::action2(Instance& instance,
     return {next_, stack_pointer - 1};
 }
 
+Continuation2 I64DivideUnsigned::action2(Instance& instance,
+                                         Value* stack_pointer) const {
+    const uint64_t left = static_cast<uint64_t>(stack_pointer[-2].i64);
+    const uint64_t right = static_cast<uint64_t>(stack_pointer[-1].i64);
+
+    if (right == 0)
+        return {trap(instance, "i64.div_u: division by zero", addr_),
+                stack_pointer};
+
+    const uint64_t result = left / right;
+
+    TRACE("[{:3}] {}: i64.div_u: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), left, right, result);
+
+    stack_pointer[-2] = static_cast<int64_t>(result);
+    return {next_, stack_pointer - 1};
+}
+
 Continuation I64DivideUnsigned::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
