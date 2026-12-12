@@ -161,7 +161,7 @@ inline Value I32ReinterpretF32::impl(I32ReinterpretF32& i32_reinterpret_f32,
     (void)i32_reinterpret_f32;
     (void)instance;
 
-    Value out = static_cast<int32_t>(in.f32);
+    Value out = std::bit_cast<int32_t>(in.f32);
     TRACE_VERBOSE("[{:3}] {}: i32.reinterpret_f32: ({}) -> ({})",
                   instance.getActiveContext().getEpilogues().size(),
                   instance.getGlobalState().getDebugInfo().getFormattedLocation(

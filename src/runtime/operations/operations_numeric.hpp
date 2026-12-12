@@ -1161,6 +1161,14 @@ public:
 
     static OutType impl(I32ReinterpretF32& i32_reinterpret_f32,
                         Instance& instance, Value in);
+
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
+        return 0;
+    }
 };
 
 class I64ReinterpretF64 : public TaggedOperation<I64ReinterpretF64> {
