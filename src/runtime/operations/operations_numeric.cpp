@@ -221,6 +221,18 @@ Continuation2 F64Neg::action2(Instance& instance, Value* stack_pointer) const {
     return {next_, stack_pointer};
 }
 
+Continuation2 F32Mul::action2(Instance& instance, Value* stack_pointer) const {
+    const float result = stack_pointer[-2].f32 * stack_pointer[-1].f32;
+
+    TRACE("[{:3}] {}: f32.mul: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), stack_pointer[-2].f32,
+          stack_pointer[-1].f32, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation2 F64Mul::action2(Instance& instance, Value* stack_pointer) const {
     const double result = stack_pointer[-2].f64 * stack_pointer[-1].f64;
 
