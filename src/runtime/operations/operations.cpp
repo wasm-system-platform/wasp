@@ -2385,24 +2385,45 @@ Continuation2 MemoryCopy::action2(Instance& instance,
             trap(instance, "memory.copy out of bounds memory address", addr_),
             stack_pointer};
 
-    if (src_offset >= VIRT_MEMORY || dst_offset >= VIRT_MEMORY)
-        return {trap(instance,
-                     "memory.copy virtual memory is not supported by action2",
-                     addr_),
-                stack_pointer};
-
     std::vector<uint8_t> buffer(count);
-    Memory& memory = instance.getGlobalState().getMemory();
 
-    if (!memory.load(src_offset, buffer))
-        return {
-            trap(instance, "memory.copy out of bounds memory address", addr_),
-            stack_pointer};
+    if (src_offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(src_offset, buffer))
+            return {trap(instance, "memory.copy out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
 
-    if (!memory.store(dst_offset, buffer))
-        return {
-            trap(instance, "memory.copy out of bounds memory address", addr_),
-            stack_pointer};
+        if (!mmu.load(src_offset, buffer, faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
+    }
+
+    if (dst_offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(dst_offset, buffer))
+            return {trap(instance, "memory.copy out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(dst_offset, buffer, faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
 
     TRACE("[{:3}] {}: memory.copy: (dst={}, src={}, count={})",
           instance.getActiveContext().getEpilogues().size(),
