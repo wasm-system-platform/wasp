@@ -16,8 +16,7 @@ __attribute__((noinline)) void f32_conv_u_take2(float value) {
 }
 
 typedef void (*f32_conv_u_fn)(float);
-static f32_conv_u_fn f32_conv_u_table[2] = {f32_conv_u_take1,
-                                            f32_conv_u_take2};
+static f32_conv_u_fn f32_conv_u_table[2] = {f32_conv_u_take1, f32_conv_u_take2};
 
 int main(void) {
     const float converted = (float)f32_conv_u_seed;

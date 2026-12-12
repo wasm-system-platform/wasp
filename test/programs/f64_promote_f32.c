@@ -1,5 +1,6 @@
 /* Exercise f64.promote_f32.  The float is loaded from the data segment and the
- * promoted double is passed through an indirect call whose callees ignore it. */
+ * promoted double is passed through an indirect call whose callees ignore it.
+ */
 
 volatile float f64_promote_slot = 1.5f;
 volatile int f64_promote_sink;
