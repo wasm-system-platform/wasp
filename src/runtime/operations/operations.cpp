@@ -2483,10 +2483,26 @@ Continuation2 MemoryFill::action2(Instance& instance,
                      addr_),
                 stack_pointer};
     } else {
-        return {trap(instance,
-                     "memory.fill virtual memory is not supported by action2",
+        if (static_cast<uint64_t>(dst_offset) + count > UINT32_MAX)
+            return {
+                trap(instance,
+                     fmt::format("memory.fill out of bounds memory address: "
+                                 "dst=0x{:x} count={}",
+                                 dst_offset, count),
                      addr_),
                 stack_pointer};
+
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.fill(dst_offset, static_cast<uint8_t>(value), count,
+                      faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
     }
 
     TRACE("[{:3}] {}: memory.fill dst=0x{:x} value={} count={}",
