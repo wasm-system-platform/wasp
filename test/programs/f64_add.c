@@ -17,6 +17,4 @@ __attribute__((noinline)) int f64_add_take2(double lhs, double rhs) {
 typedef int (*f64_add_fn)(double, double);
 static f64_add_fn f64_add_table[2] = {f64_add_take1, f64_add_take2};
 
-int main(void) {
-    return f64_add_table[f64_add_index & 1](1.5, 2.0) & 0xff;
-}
+int main(void) { return f64_add_table[f64_add_index & 1](1.5, 2.0) & 0xff; }
