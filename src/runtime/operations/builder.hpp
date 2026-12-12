@@ -147,6 +147,7 @@ protected:
 
     const size_t target_height_;
     size_t stack_height_;
+    bool reachable_ = true;
 
 private:
     const std::vector<grammar::Instruction>& instructions_;

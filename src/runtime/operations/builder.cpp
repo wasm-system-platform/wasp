@@ -186,35 +186,38 @@ Builder::createCollectors(const std::array<grammar::Instruction, 2>& vec,
     }
 }
 
+namespace {
+
+bool isUnconditionalTerminator(Operation operation) {
+    return operation->is<Branch>() || operation->is<BranchTable>() ||
+           operation->is<I32LocalSetConstBranch>() || operation->is<Return>() ||
+           dynamic_cast<Unreachable*>(operation) != nullptr;
+}
+
+} // namespace
+
 void CollectorBase::add(Operation next) {
     for (auto it = next; it; it = it->getNext()) {
         operations_.push_back(it);
 
-        if (it->is<Branch>() || it->is<I32LocalSetConstBranch>())
+        if (isUnconditionalTerminator(it)) {
+            reachable_ = false;
             break;
+        }
     }
 
-    stack_height_ += next->getStackEffect(func_types_);
+    if (reachable_)
+        stack_height_ += next->getStackEffect(func_types_);
 }
 
 Operation CollectorBase::do_finish() {
-    size_t last = operations_.size();
-    while (last > 0 && (dynamic_cast<Nop*>(operations_[last - 1]) != nullptr ||
-                        dynamic_cast<Builder::Placeholder*>(
-                            operations_[last - 1]) != nullptr))
-        --last;
-
-    const bool ends_with_terminator =
-        last > 0 &&
-        (dynamic_cast<Unreachable*>(operations_[last - 1]) != nullptr ||
-         dynamic_cast<Return*>(operations_[last - 1]) != nullptr ||
-         dynamic_cast<Loop*>(operations_[last - 1]) != nullptr);
-
-    if (target_height_ != stack_height_ && !ends_with_terminator) {
-        fmt::println("expected height={}; actual height={}", target_height_,
-                     stack_height_);
+    if (reachable_) {
+        if (target_height_ != stack_height_) {
+            fmt::println("expected height={}; actual height={}", target_height_,
+                         stack_height_);
+        }
+        assert(target_height_ == stack_height_);
     }
-    assert(target_height_ == stack_height_ || ends_with_terminator);
 
     for (size_t i = 0; i + 1 < operations_.size(); ++i) {
         if (operations_[i]->is<Branch>() ||
