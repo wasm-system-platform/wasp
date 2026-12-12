@@ -74,6 +74,19 @@ Continuation2 F64Const::action2(Instance& instance,
     return {next_, stack_pointer + 1};
 }
 
+Continuation2 F64ConvertI64Signed::action2(Instance& instance,
+                                           Value* stack_pointer) const {
+    const int64_t value = stack_pointer[-1].i64;
+    const double result = static_cast<double>(value);
+
+    TRACE_VERBOSE("[{:3}] {}: f64.convert_i64_s: ({}) -> ({})",
+                  instance.getActiveContext().getEpilogues().size(),
+                  getFormattedAddress(instance), value, result);
+
+    stack_pointer[-1] = result;
+    return {next_, stack_pointer};
+}
+
 Continuation2
 I64TruncateSaturateF64Signed::action2(Instance& instance,
                                       Value* stack_pointer) const {
