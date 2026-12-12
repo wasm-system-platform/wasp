@@ -573,10 +573,17 @@ void Kernel::run(operations::OperationBase& entry) {
     getActiveContext().setRunState(Context::RunState::running);
     getActiveContext().getEpilogues().push(nullptr);
 
-    Stack& stack = getActiveContext().getStack();
+    Context* current_context = &active_instance_->getActiveContext();
     operations::Continuation2 continuation =
-        entry.action2(*this, const_cast<Value*>(stack.data() + stack.size()));
+        entry.action2(*this, current_context->getStackPointer());
     while (continuation.next) {
+        Context& active_context = active_instance_->getActiveContext();
+        if (&active_context != current_context) {
+            current_context->setStackPointer(continuation.stack_pointer);
+            current_context = &active_context;
+            continuation.stack_pointer = current_context->getStackPointer();
+        }
+
         continuation =
             continuation.next->action2(*this, continuation.stack_pointer);
 

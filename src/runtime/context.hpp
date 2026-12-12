@@ -122,7 +122,9 @@ class Context {
 public:
     enum class RunState { rdy, running, waiting, in_syscall, suspended };
 
-    Context(uint32_t id) : id_(id) {}
+    Context(uint32_t id) : id_(id) {
+        stack_pointer_ = const_cast<Value*>(stack_.data());
+    }
     Context(const Context& other, uint32_t id)
         : id_(id), locals_(other.locals_), stack_(other.stack_),
           epilogues_(other.epilogues_), run_state_(other.run_state_) {}

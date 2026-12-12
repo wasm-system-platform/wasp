@@ -34,8 +34,10 @@ Errno ContextManager::createTrampoline(Kernel& kernel, uint32_t entry_func_idx,
     Context& ctxt = createEmpty();
     out_id = ctxt.getId();
 
-    ctxt.pushI32(param1);
-    ctxt.pushI32(static_cast<int32_t>(entry_func_idx));
+    Value* stack_pointer = ctxt.getStackPointer();
+    stack_pointer[0] = param1;
+    stack_pointer[1] = static_cast<int32_t>(entry_func_idx);
+    ctxt.setStackPointer(stack_pointer + 2);
 
     ctxt.getEpilogues().push(nullptr);
     ctxt.getEpilogues().push(trampoline.get());
