@@ -52,6 +52,7 @@ test_program_wasm_flags = {
   'f64_load': ['-O1'],
   'f64_not_equal': ['-O1'],
   'i64_divide_unsigned': ['-O1'],
+  'f32_load': ['-O1'],
 }
 
 # Every C program is compiled both to WebAssembly and natively. The native
@@ -179,6 +180,7 @@ test_programs = {
   'f64_load': 'programs/f64_load.c',
   'f64_not_equal': 'programs/f64_not_equal.c',
   'i64_divide_unsigned': 'programs/i64_divide_unsigned.c',
+  'f32_load': 'programs/f32_load.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
