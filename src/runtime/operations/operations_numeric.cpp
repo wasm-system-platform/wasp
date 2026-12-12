@@ -86,6 +86,19 @@ Continuation2 F64PromoteF32::action2(Instance& instance,
     return {next_, stack_pointer};
 }
 
+Continuation2 F64LessThan::action2(Instance& instance,
+                                   Value* stack_pointer) const {
+    const int32_t result = stack_pointer[-2].f64 < stack_pointer[-1].f64;
+
+    TRACE("[{:3}] {}: f64.lt: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), stack_pointer[-2].f64,
+          stack_pointer[-1].f64, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
+}
+
 Continuation2 F64NotEqual::action2(Instance& instance,
                                    Value* stack_pointer) const {
     const int32_t result = stack_pointer[-2].f64 != stack_pointer[-1].f64;
