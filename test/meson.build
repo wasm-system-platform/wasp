@@ -140,6 +140,7 @@ trap_programs = {
 # result-comparison program registry.
 abi_programs = {
   'abi_mmu': 'abi/programs/mmu.c',
+  'abi_interrupt': 'abi/programs/interrupt.c',
 }
 
 abi_cflags = [
