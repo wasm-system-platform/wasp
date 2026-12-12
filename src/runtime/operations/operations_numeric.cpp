@@ -64,6 +64,16 @@ Continuation F64Const::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 F64Const::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    TRACE("[{:3}] {}: f64.const {}: () -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), f_, f_);
+
+    stack_pointer[0] = f_;
+    return {next_, stack_pointer + 1};
+}
+
 Continuation I32EqualZero::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
