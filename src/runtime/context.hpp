@@ -130,9 +130,13 @@ public:
     inline uint32_t getId() const { return id_; }
 
     size_t size() const { return stack_.size(); }
-    inline void push(Value value) { stack_.push(value); }
-    inline void pushI32(int32_t value) { stack_.push(value); }
-    inline void pushI64(int64_t value) { stack_.push(value); }
+    void push(Value value) { assert(false && "Use of deprecated Function!"); }
+    void pushI32(int32_t value) {
+        assert(false && "Use of deprecated Function!");
+    }
+    void pushI64(int64_t value) {
+        assert(false && "Use of deprecated Function!");
+    }
 
     inline Stack& getStack() { return stack_; }
     inline Value pop() { return stack_.pop(); }

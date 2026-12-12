@@ -33,7 +33,11 @@ Continuation2 I32ConstFixed<N>::action2(Instance& instance,
 
 template <int32_t N>
 Expected<Continuation> I32ConstFixed<N>::eval(Context& context) const {
-    context.pushI32(N);
+    Stack& stack = context.getStack();
+    Value* stack_pointer = const_cast<Value*>(stack.data()) + stack.size();
+    stack_pointer[0] = N;
+    stack.resize(stack.size() + 1);
+    context.setStackPointer(stack_pointer + 1);
     return this->next_;
 }
 

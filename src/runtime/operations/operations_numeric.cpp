@@ -10,7 +10,11 @@ namespace runtime::operations {
 /************************/
 
 Expected<Continuation> I32Const::eval(Context& context) const {
-    context.pushI32(value_);
+    Stack& stack = context.getStack();
+    Value* stack_pointer = const_cast<Value*>(stack.data()) + stack.size();
+    stack_pointer[0] = value_;
+    stack.resize(stack.size() + 1);
+    context.setStackPointer(stack_pointer + 1);
     return next_;
 }
 

@@ -36,7 +36,11 @@ Expected<void> Instance::call(const std::string& name, int32_t a) {
     ContextManager& ctxt_manager = ContextManager::instance();
     Context& ctxt = ctxt_manager.createEmpty();
     active_context_ = &ctxt;
-    active_context_->pushI32(a);
+    Value* stack_pointer =
+        const_cast<Value*>(active_context_->getStack().data());
+    stack_pointer[0] = a;
+    active_context_->getStack().resize(1);
+    active_context_->setStackPointer(stack_pointer + 1);
 
     constexpr auto signature = Function::Signature<void(int32_t)>();
 
@@ -50,8 +54,12 @@ Expected<void> Instance::call(const std::string& name, int32_t a) {
 }
 
 Expected<void> Instance::call(const std::string& name, int32_t a, int32_t b) {
-    active_context_->pushI32(a);
-    active_context_->pushI32(b);
+    Value* stack_pointer =
+        const_cast<Value*>(active_context_->getStack().data());
+    stack_pointer[0] = a;
+    stack_pointer[1] = b;
+    active_context_->getStack().resize(2);
+    active_context_->setStackPointer(stack_pointer + 2);
 
     constexpr auto signature = Function::Signature<void(int32_t, int32_t)>();
 
@@ -67,8 +75,12 @@ Expected<int32_t> Instance::callRet(const std::string& name, int32_t a,
     ContextManager& ctxt_manager = ContextManager::instance();
     Context& ctxt = ctxt_manager.createEmpty();
     active_context_ = &ctxt;
-    active_context_->pushI32(a);
-    active_context_->pushI32(b);
+    Value* stack_pointer =
+        const_cast<Value*>(active_context_->getStack().data());
+    stack_pointer[0] = a;
+    stack_pointer[1] = b;
+    active_context_->getStack().resize(2);
+    active_context_->setStackPointer(stack_pointer + 2);
 
     constexpr auto signature = Function::Signature<int32_t(int32_t, int32_t)>();
 
