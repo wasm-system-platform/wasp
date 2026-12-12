@@ -589,8 +589,9 @@ void Kernel::run(operations::OperationBase& entry) {
 
         // check irq
         if (!continuation.next && controller_->getInterruptsEnabled())
-            continuation.next =
-                controller_->next(active_instance_->getActiveContext());
+            continuation =
+                controller_->next(active_instance_->getActiveContext(),
+                                  continuation.stack_pointer);
 
         /* Handle host events. */
         arch.tick();

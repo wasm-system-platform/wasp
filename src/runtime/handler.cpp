@@ -11,7 +11,8 @@ namespace runtime {
 /* Interrupt Handler */
 /*********************/
 
-operations::Continuation Interrupt::action(Instance& instance) {
+operations::Continuation2 Interrupt::action2(Instance& instance,
+                                             Value* stack_pointer) const {
     Context& interrupt_ctx = instance.getActiveContext();
 
     Kernel& kernel = instance.is<Kernel>() ? instance.as<Kernel>()
@@ -22,30 +23,36 @@ operations::Continuation Interrupt::action(Instance& instance) {
         kernel.getGlobalState().getFunction(handler_idx_);
 
     uint32_t pid = instance.is<Kernel>() ? -1 : instance.as<Process>().getId();
-    uint32_t port = static_cast<uint32_t>(interrupt_ctx.getStack().pop().i32);
+    uint32_t port = static_cast<uint32_t>(stack_pointer[-1].i32);
+
+    interrupt_ctx.setStackPointer(stack_pointer - 1);
 
     Context& kernel_ctx = kernel.getActiveContext();
 
-    kernel_ctx.pushI32(pid);
-    kernel_ctx.pushI32(static_cast<int32_t>(port));
+    stack_pointer = kernel_ctx.getStackPointer();
+    stack_pointer[0] = static_cast<int32_t>(pid);
+    stack_pointer[1] = static_cast<int32_t>(port);
     kernel_ctx.getEpilogues().push(&epilogue_);
 
     controller_.disableInterrupts();
-    return interrupt_handler.enterFrame(kernel_ctx);
+    return interrupt_handler.enterFrame2(stack_pointer + 2);
 }
 
-operations::Continuation Interrupt::Epilogue::action(Instance& instance) {
+operations::Continuation2
+Interrupt::Epilogue::action2(Instance& instance, Value* stack_pointer) const {
     Kernel& kernel = instance.as<Kernel>();
-    kernel.resume();
 
-    Context& kernel_ctx = kernel.getActiveContext();
     Function& syscall_handler =
         kernel.getGlobalState().getFunction(parent_.handler_idx_);
-    syscall_handler.leaveFrame(kernel_ctx);
+    stack_pointer = syscall_handler.leaveFrameVoid(stack_pointer);
+    kernel.getActiveContext().setStackPointer(stack_pointer);
 
-    // fmt::println("handler: enable interrupts");
     parent_.controller_.enableInterrupts();
-    return nullptr;
+
+    Instance& suspended_instance = kernel.resume();
+    stack_pointer = suspended_instance.getActiveContext().getStackPointer();
+
+    return {nullptr, stack_pointer};
 }
 
 /*******************/

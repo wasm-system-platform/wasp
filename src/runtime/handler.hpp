@@ -40,14 +40,22 @@ public:
         : Handler(interrupt_handler_idx), epilogue_(*this),
           controller_(controller) {}
 
-    operations::Continuation action(Instance& instance) override;
+    operations::Continuation action(Instance& instance) override {
+        assert(false && "Use of deprecated Function!");
+    }
+    operations::Continuation2 action2(Instance& instance,
+                                      Value* stack_pointer) const override;
 
 private:
     class Epilogue : public Handler::Epilogue {
     public:
         Epilogue(Interrupt& parent) : parent_(parent) {}
 
-        operations::Continuation action(Instance& instance) override;
+        operations::Continuation action(Instance& instance) override {
+            assert(false && "Use of deprecated Function!");
+        }
+        operations::Continuation2 action2(Instance& instance,
+                                          Value* stack_pointer) const override;
 
     private:
         Interrupt& parent_;
