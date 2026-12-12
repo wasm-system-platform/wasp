@@ -175,7 +175,7 @@ inline Value I64ReinterpretF64::impl(I64ReinterpretF64& i64_reinterpret_f64,
     (void)i64_reinterpret_f64;
     (void)instance;
 
-    Value out = static_cast<int64_t>(in.f64);
+    Value out = std::bit_cast<int64_t>(in.f64);
     TRACE_VERBOSE("[{:3}] {}: i64.reinterpret_f64: ({}) -> ({})",
                   instance.getActiveContext().getEpilogues().size(),
                   instance.getGlobalState().getDebugInfo().getFormattedLocation(
