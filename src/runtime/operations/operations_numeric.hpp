@@ -1002,6 +1002,14 @@ public:
 
     static OutType impl(F64ConvertI64Unsigned& f64_convert_i64_u,
                         Instance& instance, Value in);
+
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
+        return 0;
+    }
 };
 
 class F64PromoteF32 : public TaggedOperation<F64PromoteF32> {
