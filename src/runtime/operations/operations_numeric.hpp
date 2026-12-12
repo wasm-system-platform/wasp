@@ -1029,6 +1029,14 @@ public:
 
     static OutType impl(F32ConvertI32Unsigned& f32_convert_i32_u,
                         Instance& instance, Value in);
+
+    Continuation2 action2(Instance& instance,
+                          Value* stack_pointer) const override;
+
+    std::ptrdiff_t getStackEffect(
+        const std::vector<grammar::FunctionType>& func_types) const override {
+        return 0;
+    }
 };
 
 class F32DemoteF64 : public TaggedOperation<F32DemoteF64> {
