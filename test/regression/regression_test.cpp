@@ -40,28 +40,30 @@ std::vector<std::uint8_t> readWasmFile(const std::string& file_name) {
     return bytes;
 }
 
-bool containsCallIndirect(const grammar::Expression& expression);
+template <typename T>
+bool containsInstruction(const grammar::Expression& expression);
 
-bool containsCallIndirect(
+template <typename T>
+bool containsInstruction(
     const std::vector<grammar::Instruction>& instructions) {
     for (const grammar::Instruction& instruction : instructions) {
-        if (instruction->is<grammar::CallIndirect>())
+        if (instruction->is<T>())
             return true;
 
         if (instruction->is<grammar::Block>()) {
-            if (containsCallIndirect(
+            if (containsInstruction<T>(
                     instruction->as<grammar::Block>().getInstruction()))
                 return true;
         } else if (instruction->is<grammar::Loop>()) {
-            if (containsCallIndirect(
+            if (containsInstruction<T>(
                     instruction->as<grammar::Loop>().getInstruction()))
                 return true;
         } else if (instruction->is<grammar::IfElse>()) {
             const grammar::IfElse& if_else = instruction->as<grammar::IfElse>();
-            if (containsCallIndirect(if_else.getThenExpr()))
+            if (containsInstruction<T>(if_else.getThenExpr()))
                 return true;
             if (if_else.hasElseExpression() &&
-                containsCallIndirect(if_else.getElseExpr()))
+                containsInstruction<T>(if_else.getElseExpr()))
                 return true;
         }
     }
@@ -69,8 +71,9 @@ bool containsCallIndirect(
     return false;
 }
 
-bool containsCallIndirect(const grammar::Expression& expression) {
-    return containsCallIndirect(expression.getInstructions());
+template <typename T>
+bool containsInstruction(const grammar::Expression& expression) {
+    return containsInstruction<T>(expression.getInstructions());
 }
 
 class ProgramRegressionTest : public ::testing::TestWithParam<ProgramSpec> {
@@ -111,13 +114,35 @@ TEST(ProgramInstructions, VoidCallUsesCallIndirect) {
     bool found = false;
     for (const grammar::Function& function :
          module->getCodeSection().getFunctions()) {
-        if (containsCallIndirect(function.getBody())) {
+        if (containsInstruction<grammar::CallIndirect>(function.getBody())) {
             found = true;
             break;
         }
     }
 
     EXPECT_TRUE(found) << "void_call.wasm does not contain call_indirect";
+}
+
+TEST(ProgramInstructions, BulkMemoryUsesFillAndCopy) {
+    const std::vector<std::uint8_t> bytes = readWasmFile("bulk_memory.wasm");
+    ASSERT_FALSE(bytes.empty()) << "failed to read bulk_memory.wasm";
+
+    ByteCursor cursor(bytes);
+    Expected<grammar::Module> module = grammar::Module::parse(cursor);
+    ASSERT_TRUE(module) << module.error().toString();
+
+    bool found_fill = false;
+    bool found_copy = false;
+    for (const grammar::Function& function :
+         module->getCodeSection().getFunctions()) {
+        found_fill = found_fill || containsInstruction<grammar::MemoryFill>(
+                                       function.getBody());
+        found_copy = found_copy || containsInstruction<grammar::MemoryCopy>(
+                                       function.getBody());
+    }
+
+    EXPECT_TRUE(found_fill) << "bulk_memory.wasm does not contain memory.fill";
+    EXPECT_TRUE(found_copy) << "bulk_memory.wasm does not contain memory.copy";
 }
 
 TEST(ProgramTraps, UnreachableTerminatesExecution) {
