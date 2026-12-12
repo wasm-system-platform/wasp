@@ -17,6 +17,4 @@ __attribute__((noinline)) int f64_sub_take2(double lhs, double rhs) {
 typedef int (*f64_sub_fn)(double, double);
 static f64_sub_fn f64_sub_table[2] = {f64_sub_take1, f64_sub_take2};
 
-int main(void) {
-    return f64_sub_table[f64_sub_index & 1](4.0, 1.5) & 0xff;
-}
+int main(void) { return f64_sub_table[f64_sub_index & 1](4.0, 1.5) & 0xff; }
