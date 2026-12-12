@@ -1974,6 +1974,41 @@ Continuation F64Store::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 F64Store::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    const double value = stack_pointer[-1].f64;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, value))
+            return {
+                trap(instance, "f64.store out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, value, &faulting_addr)) {
+            // repeat the operation after handling the page fault
+            instance.getActiveContext().getEpilogues().push(this);
+
+            // trigger page fault handling
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
+
+    TRACE("[{:3}] {}: f64.store {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
+}
+
 I32Store8::I32Store8(const grammar::I32Store8& i32_store8)
     : offset_(i32_store8.getMemArg().getOffset()),
       align_(i32_store8.getMemArg().getAlign()) {}
