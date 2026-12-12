@@ -25,8 +25,8 @@ __attribute__((noinline)) void f32_reinterpret_take2(float value) {
 }
 
 typedef void (*f32_reinterpret_fn)(float);
-static f32_reinterpret_fn f32_reinterpret_table[2] = {
-    f32_reinterpret_take1, f32_reinterpret_take2};
+static f32_reinterpret_fn f32_reinterpret_table[2] = {f32_reinterpret_take1,
+                                                      f32_reinterpret_take2};
 
 int main(void) {
     const float value = f32_reinterpret_from_bits(f32_reinterpret_bits);

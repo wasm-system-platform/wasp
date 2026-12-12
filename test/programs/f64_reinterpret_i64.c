@@ -27,8 +27,8 @@ __attribute__((noinline)) void f64_reinterpret_take2(double value) {
 }
 
 typedef void (*f64_reinterpret_fn)(double);
-static f64_reinterpret_fn f64_reinterpret_table[2] = {
-    f64_reinterpret_take1, f64_reinterpret_take2};
+static f64_reinterpret_fn f64_reinterpret_table[2] = {f64_reinterpret_take1,
+                                                      f64_reinterpret_take2};
 
 int main(void) {
     const double value = f64_reinterpret_from_bits(f64_reinterpret_bits);

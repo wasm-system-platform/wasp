@@ -24,8 +24,8 @@ __attribute__((noinline)) int i32_reinterpret_take2(float value) {
 }
 
 typedef int (*i32_reinterpret_fn)(float);
-static i32_reinterpret_fn i32_reinterpret_table[2] = {
-    i32_reinterpret_take1, i32_reinterpret_take2};
+static i32_reinterpret_fn i32_reinterpret_table[2] = {i32_reinterpret_take1,
+                                                      i32_reinterpret_take2};
 
 int main(void) {
     return i32_reinterpret_table[i32_reinterpret_index & 1](1.5f) & 0xff;
