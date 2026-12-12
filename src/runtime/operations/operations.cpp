@@ -2001,6 +2001,38 @@ Continuation2 I64Store::action2(Instance& instance,
 F32Store::F32Store(const grammar::F32Store& f32_store)
     : offset_(f32_store.getOffset()), align_(f32_store.getAlign()) {}
 
+Continuation2 F32Store::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    const float value = stack_pointer[-1].f32;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, value))
+            return {
+                trap(instance, "f32.store out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
+
+    TRACE("[{:3}] {}: f32.store {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
+}
+
 Continuation F32Store::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
