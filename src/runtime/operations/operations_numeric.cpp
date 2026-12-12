@@ -271,6 +271,19 @@ Continuation2 F64ConvertI64Unsigned::action2(Instance& instance,
     return {next_, stack_pointer};
 }
 
+Continuation2 F32ConvertI32Signed::action2(Instance& instance,
+                                           Value* stack_pointer) const {
+    const int32_t value = stack_pointer[-1].i32;
+    const float result = static_cast<float>(value);
+
+    TRACE_VERBOSE("[{:3}] {}: f32.convert_i32_s: ({}) -> ({})",
+                  instance.getActiveContext().getEpilogues().size(),
+                  getFormattedAddress(instance), value, result);
+
+    stack_pointer[-1] = result;
+    return {next_, stack_pointer};
+}
+
 Continuation2 F32ConvertI32Unsigned::action2(Instance& instance,
                                              Value* stack_pointer) const {
     const uint32_t value = static_cast<uint32_t>(stack_pointer[-1].i32);
