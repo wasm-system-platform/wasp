@@ -1,16 +1,13 @@
-/* KNOWN-FAILING REPRODUCER (registered in test/meson.build).
+/* Regression test for taken br_if stack-pointer normalization.
  *
  * A conditional branch whose taken path must drop an intermediate address
  * value.  Compiling the else-if ladder at -O1 keeps the address of
  * branch_discard_opt on the operand stack while testing the character, and the
  * no-match br_if exits the enclosing block with that address still live.
  *
- * Expected/native result: 5.  Current wasm-sp result: 0.  BranchIf::action2()
- * returns stack_pointer - 1 for the taken path instead of restoring the
- * stack pointer to the target block's height.
- *
- * It runs as part of the dedicated `C program branch reproducers` Meson test
- * and fails until the branch stack-pointer bug is fixed.
+ * Before the fix BranchIf::action2() returned stack_pointer - 1 for the taken
+ * path, leaving the address behind and producing 0 instead of the native
+ * result 5.
  */
 volatile int branch_discard_input = 'x';
 volatile int branch_discard_opt = 5;

@@ -30,6 +30,7 @@ test_program_wasm_flags = {
   'branch_br_if_not_taken': ['-O1'],
   'branch_discard_if': ['-O1'],
   'branch_signature_probe': ['-O2', '-Wl,--export=probe_signature'],
+  'branch_result': ['-O1'],
 }
 
 # Every C program is compiled both to WebAssembly and natively. The native
@@ -135,6 +136,7 @@ test_programs = {
   'local_sub_const_set': 'programs/local_sub_const_set.c',
   'branch_discard_if': 'programs/branch_discard_if.c',
   'branch_signature_probe': 'programs/branch_signature_probe.c',
+  'branch_result': 'programs/branch_result.c',
 }
 
 # Programs that intentionally trap are not part of the result-comparison
@@ -255,21 +257,6 @@ regression_exe = executable(
 test(
   'C program regression tests',
   regression_exe,
-  args: [
-    '--gtest_filter=-*branch_discard_if*:*branch_signature_probe*',
-  ],
-  suite: 'regression',
-)
-
-# Known-failing branch reproducers.  These are intentionally not skipped or
-# marked as expected failures: they run under `meson test` and fail until the
-# branch stack-pointer / Builder terminator bugs are fixed.
-test(
-  'C program branch reproducers',
-  regression_exe,
-  args: [
-    '--gtest_filter=*branch_discard_if*:*branch_signature_probe*',
-  ],
   suite: 'regression',
 )
 
@@ -283,9 +270,6 @@ performance_exe = executable(
 test(
   'C program performance tests',
   performance_exe,
-  args: [
-    '--gtest_filter=-*branch_discard_if*:*branch_signature_probe*',
-  ],
   suite: 'performance',
 )
 
