@@ -165,6 +165,49 @@ TEST(ProgramInstructions, AbiI64StoreUsesI64Store) {
     EXPECT_TRUE(found) << "abi_i64_store.wasm does not contain i64.store";
 }
 
+TEST(ProgramInstructions, BranchControlUsesRuntimeBranches) {
+    const std::vector<std::uint8_t> bytes = readWasmFile("branch_control.wasm");
+    ASSERT_FALSE(bytes.empty()) << "failed to read branch_control.wasm";
+
+    ByteCursor cursor(bytes);
+    Expected<grammar::Module> module = grammar::Module::parse(cursor);
+    ASSERT_TRUE(module) << module.error().toString();
+
+    bool found_branch = false;
+    bool found_branch_if = false;
+    for (const grammar::Function& function :
+         module->getCodeSection().getFunctions()) {
+        found_branch = found_branch ||
+                       containsInstruction<grammar::Branch>(function.getBody());
+        found_branch_if =
+            found_branch_if ||
+            containsInstruction<grammar::BranchIf>(function.getBody());
+    }
+
+    EXPECT_TRUE(found_branch) << "branch_control.wasm lacks br";
+    EXPECT_TRUE(found_branch_if) << "branch_control.wasm lacks br_if";
+}
+
+TEST(ProgramInstructions, BranchNotTakenUsesBranchIf) {
+    const std::vector<std::uint8_t> bytes =
+        readWasmFile("branch_br_if_not_taken.wasm");
+    ASSERT_FALSE(bytes.empty()) << "failed to read branch_br_if_not_taken.wasm";
+
+    ByteCursor cursor(bytes);
+    Expected<grammar::Module> module = grammar::Module::parse(cursor);
+    ASSERT_TRUE(module) << module.error().toString();
+
+    bool found_branch_if = false;
+    for (const grammar::Function& function :
+         module->getCodeSection().getFunctions()) {
+        found_branch_if =
+            found_branch_if ||
+            containsInstruction<grammar::BranchIf>(function.getBody());
+    }
+
+    EXPECT_TRUE(found_branch_if) << "branch_br_if_not_taken.wasm lacks br_if";
+}
+
 TEST(ProgramTraps, UnreachableTerminatesExecution) {
     const ProgramSpec spec{"unreachable", "unreachable.wasm", nullptr};
 

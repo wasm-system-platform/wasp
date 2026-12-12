@@ -26,6 +26,8 @@ test_program_wasm_flags = {
   'memory_grow': ['-Wl,--max-memory=8585216'],
   'void_call': ['-O1'],
   'bulk_memory': ['-O1'],
+  'branch_control': ['-O0'],
+  'branch_br_if_not_taken': ['-O1'],
 }
 
 # Every C program is compiled both to WebAssembly and natively. The native
@@ -69,6 +71,8 @@ test_programs = {
   'local_add_const_tee_to': 'programs/local_add_const_tee_to.c',
   'memory_copy': 'programs/memory_copy.c',
   'bulk_memory': 'programs/bulk_memory.c',
+  'branch_control': 'programs/branch_control.c',
+  'branch_br_if_not_taken': 'programs/branch_br_if_not_taken.c',
   'explicit_return': 'programs/explicit_return.c',
   'i64_load': 'programs/i64_load.c',
   'i64_store': 'programs/i64_store.c',
