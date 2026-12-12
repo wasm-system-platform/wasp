@@ -17,8 +17,7 @@ __attribute__((noinline)) void f64_conv_s_take2(double value) {
 }
 
 typedef void (*f64_conv_s_fn)(double);
-static f64_conv_s_fn f64_conv_s_table[2] = {f64_conv_s_take1,
-                                            f64_conv_s_take2};
+static f64_conv_s_fn f64_conv_s_table[2] = {f64_conv_s_take1, f64_conv_s_take2};
 
 int main(void) {
     const double converted = (double)f64_conv_s_seed;
