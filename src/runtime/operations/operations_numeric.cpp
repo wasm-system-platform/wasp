@@ -1,6 +1,8 @@
-#include "runtime/operations/operations_numeric.hpp"
+#include <cmath>
+
 #include "runtime/context.hpp"
 #include "runtime/instance.hpp"
+#include "runtime/operations/operations_numeric.hpp"
 #include "runtime/operations/operations_numeric_impl.hpp"
 
 namespace runtime::operations {
@@ -219,6 +221,20 @@ Continuation2 F64Neg::action2(Instance& instance, Value* stack_pointer) const {
 
     stack_pointer[-1] = result;
     return {next_, stack_pointer};
+}
+
+Continuation2 F64CopySign::action2(Instance& instance,
+                                   Value* stack_pointer) const {
+    const double result =
+        std::copysign(stack_pointer[-2].f64, stack_pointer[-1].f64);
+
+    TRACE("[{:3}] {}: f64.copysign: ({}, {}) -> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), stack_pointer[-2].f64,
+          stack_pointer[-1].f64, result);
+
+    stack_pointer[-2] = result;
+    return {next_, stack_pointer - 1};
 }
 
 Continuation2 F64ReinterpretI64::action2(Instance& instance,
