@@ -75,6 +75,8 @@ public:
         : Handler(sys_call_handler_idx), epilogue_(*this) {}
 
     operations::Continuation action(Instance& instance) override;
+    operations::Continuation2 action2(Instance& instance,
+                                      Value* stack_pointer) const override;
 
 private:
     class Epilogue : public Handler::Epilogue {
@@ -82,6 +84,8 @@ private:
         Epilogue(SysCall& parent) : parent_(parent) {}
 
         operations::Continuation action(Instance& instance) override;
+        operations::Continuation2 action2(Instance& instance,
+                                          Value* stack_pointer) const override;
 
     private:
         SysCall& parent_;

@@ -91,6 +91,50 @@ operations::Continuation SysCall::action(Instance& instance) {
     return syscall_handler.enterFrame(kernel_ctxt);
 }
 
+operations::Continuation2 SysCall::action2(Instance& instance,
+                                           Value* stack_pointer) const {
+    Process& process = instance.as<Process>();
+    Kernel& kernel = process.getKernel();
+    Context& process_ctx = process.getActiveContext();
+
+    const int32_t nr = stack_pointer[-7].i32;
+    const int32_t arg0 = stack_pointer[-6].i32;
+    const int32_t arg1 = stack_pointer[-5].i32;
+    const int32_t arg2 = stack_pointer[-4].i32;
+    const int32_t arg3 = stack_pointer[-3].i32;
+    const int32_t arg4 = stack_pointer[-2].i32;
+    const int32_t arg5 = stack_pointer[-1].i32;
+
+    /* Keep the argument slots: the process's call epilogue will fold the
+     * seven-argument frame down after the syscall result is written. */
+    Value* process_stack_pointer = stack_pointer;
+    process_ctx.setStackPointer(process_stack_pointer);
+    process_ctx.setRunState(Context::RunState::in_syscall);
+
+    kernel.suspend(process);
+
+    Context& kernel_ctx = kernel.getActiveContext();
+    Value* kernel_stack_pointer = kernel_ctx.getStackPointer();
+    kernel_stack_pointer[0] = static_cast<int32_t>(process.getId());
+    kernel_stack_pointer[1] = nr;
+    kernel_stack_pointer[2] = arg0;
+    kernel_stack_pointer[3] = arg1;
+    kernel_stack_pointer[4] = arg2;
+    kernel_stack_pointer[5] = arg3;
+    kernel_stack_pointer[6] = arg4;
+    kernel_stack_pointer[7] = arg5;
+
+    kernel_ctx.getEpilogues().push(&epilogue_);
+
+    Function& syscall_handler =
+        kernel.getGlobalState().getFunction(handler_idx_);
+    operations::Continuation2 handler =
+        syscall_handler.enterFrame2(kernel_stack_pointer + 8);
+    kernel_ctx.setStackPointer(handler.stack_pointer);
+
+    return {handler.next, process_stack_pointer};
+}
+
 operations::Continuation SysCall::Epilogue::action(Instance& instance) {
     Kernel& kernel = instance.as<Kernel>();
     Context& kernel_ctxt = kernel.getActiveContext();
@@ -109,6 +153,32 @@ operations::Continuation SysCall::Epilogue::action(Instance& instance) {
         fmt::println("warning: interrupts are still disabled after sys call");
 
     return nullptr;
+}
+
+operations::Continuation2
+SysCall::Epilogue::action2(Instance& instance, Value* stack_pointer) const {
+    Kernel& kernel = instance.as<Kernel>();
+    Context& kernel_ctx = kernel.getActiveContext();
+
+    const int32_t result = stack_pointer[-1].i32;
+
+    Function& syscall_handler =
+        kernel.getGlobalState().getFunction(parent_.handler_idx_);
+    Value* kernel_stack_pointer =
+        syscall_handler.leaveFrameVoid(stack_pointer) - 1;
+    kernel_ctx.setStackPointer(kernel_stack_pointer);
+
+    Instance& process = kernel.resume();
+    Context& process_ctx = process.getActiveContext();
+    Value* process_stack_pointer = process_ctx.getStackPointer();
+    process_stack_pointer[0] = result;
+    process_ctx.setStackPointer(process_stack_pointer + 1);
+    process_ctx.setRunState(Context::RunState::running);
+
+    if (!kernel.controller_->getInterruptsEnabled())
+        fmt::println("warning: interrupts are still disabled after sys call");
+
+    return {nullptr, kernel_stack_pointer};
 }
 
 /**********************/
