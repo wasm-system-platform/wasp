@@ -224,6 +224,8 @@ abi_programs = {
   'abi_i64_store': 'abi/programs/i64_store.c',
   'abi_process_switch': 'abi/programs/process_switch.c',
   'abi_process_child': 'abi/programs/process_child.c',
+  'abi_page_fault': 'abi/programs/page_fault.c',
+  'abi_page_fault_child': 'abi/programs/page_fault_child.c',
 }
 
 abi_cflags = [
