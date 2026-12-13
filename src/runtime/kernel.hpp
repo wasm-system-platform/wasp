@@ -52,14 +52,14 @@ private:
     std::unique_ptr<MemoryManagementUnit> mmu_;
     std::unique_ptr<ProcessManager> proccess_manager_;
 
-    static Expected<Imports> createImports();
+    static Expected<Imports> createImports(RunProcess* run_process);
 
     Expected<void> validateExports();
 
     Expected<void> setupInterruptController();
     Expected<void> setupMMU();
     Expected<void> setupDeviceManager();
-    Expected<void> setupProcessManager();
+    Expected<void> setupProcessManager(std::unique_ptr<RunProcess> run_process);
 
     void run(operations::OperationBase& operation) override;
 };

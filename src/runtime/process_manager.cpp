@@ -1,6 +1,8 @@
 #include "runtime/process_manager.hpp"
 #include "runtime/context_manager.hpp"
+#include "runtime/interrupts.hpp"
 #include "runtime/kernel.hpp"
+#include <cassert>
 #include <mutex>
 
 namespace runtime {
@@ -38,13 +40,50 @@ Errno ProcessManager::runProcess(uint32_t pid, Instance& instance,
     Context& ctxt = ctxt_manager.createEmpty();
 
     ctxt.getEpilogues().push(nullptr);
-    ctxt.getEpilogues().push(proc->getEntry());
     ctxt.setRunState(Context::RunState::running);
 
     proc->setExecveStack(execve_stack);
     proc->setActiveContext(ctxt);
     instance.as<Kernel>().switchToInstance(*proc);
     return Errno::success;
+}
+
+operations::Continuation RunProcess::action(Instance& instance) {
+    assert(false && "Use of deprecated Function!");
+    return nullptr;
+}
+
+operations::Continuation2 RunProcess::action2(Instance& instance,
+                                              Value* stack_pointer) const {
+    Kernel& kernel = instance.as<Kernel>();
+    ProcessManager& proc_mgr = kernel.getProcessManager();
+
+    const uint32_t pid = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t execve_stack = static_cast<uint32_t>(stack_pointer[-1].i32);
+
+    /* Leave a result slot for the caller's call epilogue in case the kernel
+     * is resumed at this point later. */
+    Value* kernel_stack_pointer = stack_pointer - 2;
+    kernel_stack_pointer[0] = static_cast<int32_t>(Errno::success);
+    ++kernel_stack_pointer;
+
+    if (!kernel.controller_->getInterruptsEnabled())
+        fmt::println("warning: interrupts are still disabled after forking");
+
+    Errno result = proc_mgr.runProcess(pid, instance, execve_stack);
+    if (result != Errno::success) {
+        kernel_stack_pointer[-1] = static_cast<int32_t>(result);
+        return {nullptr, kernel_stack_pointer};
+    }
+
+    std::shared_ptr<Process> proc;
+    if (proc_mgr.getProcess(pid, proc) != Errno::success)
+        return {nullptr, kernel_stack_pointer};
+
+    /* Returning the process entry together with the kernel stack pointer lets
+     * the run loop save the kernel stack and switch to the process context at
+     * the same continuation boundary. */
+    return {proc->getEntry(), kernel_stack_pointer};
 }
 
 Errno ProcessManager::cloneProcess(uint32_t pid, uint32_t& clone_pid) {

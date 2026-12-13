@@ -10,9 +10,20 @@
 
 namespace runtime {
 
+/* Imported process.run operation.  It switches to the target process at the
+ * call's continuation boundary, so the run loop can save the kernel stack and
+ * start the process entry with the process's own stack. */
+class RunProcess : public operations::OperationBase {
+public:
+    operations::Continuation action(Instance& instance) override;
+    operations::Continuation2 action2(Instance& instance,
+                                      Value* stack_pointer) const override;
+};
+
 class ProcessManager {
 public:
-    ProcessManager(Kernel& kernel) : kernel_(kernel) {}
+    ProcessManager(Kernel& kernel, std::unique_ptr<RunProcess> run_process)
+        : kernel_(kernel), run_process_(std::move(run_process)) {}
 
     Errno createProcess(Instance& instance,
                         std::span<const uint8_t>& program_bytes, uint32_t& pid);
@@ -43,6 +54,7 @@ private:
     };
     */
     Kernel& kernel_;
+    std::unique_ptr<RunProcess> run_process_;
 
     std::vector<std::shared_ptr<Process>> processes_;
     std::stack<uint32_t> free_list_;

@@ -35,8 +35,11 @@ Kernel::create(const std::string& kernel_path) {
     if (!module_exp)
         return Unexpected(PROPAGATE(module_exp));
 
+    // process.run needs a long-lived operation owned by the process manager.
+    std::unique_ptr<RunProcess> run_process = std::make_unique<RunProcess>();
+
     // create imports to be supplied
-    Expected<Imports> imports_exp = Kernel::createImports();
+    Expected<Imports> imports_exp = Kernel::createImports(run_process.get());
     if (!imports_exp)
         return Unexpected(PROPAGATE(imports_exp));
 
@@ -79,7 +82,7 @@ Kernel::create(const std::string& kernel_path) {
     if (!result)
         return Unexpected(PROPAGATE(result));
 
-    result = kernel->setupProcessManager();
+    result = kernel->setupProcessManager(std::move(run_process));
     if (!result)
         return Unexpected(PROPAGATE(result));
 
@@ -97,7 +100,7 @@ bool Kernel::functionExists(uint32_t idx, size_t signature) {
     return true;
 }
 
-Expected<Imports> Kernel::createImports() {
+Expected<Imports> Kernel::createImports(RunProcess* run_process) {
     Imports imports;
 
     // Interrupts
@@ -261,16 +264,6 @@ Expected<Imports> Kernel::createImports() {
         ProcessManager& proc_mgr = *instance.as<Kernel>().proccess_manager_;
         return std::to_underlying(proc_mgr.destroyProcess(pid));
     };
-    std::function<int32_t(Instance&, int32_t, int32_t)> process_run_func =
-        [](Instance& instance, uint32_t pid, uint32_t execve_stack) -> int32_t {
-        if (!instance.as<Kernel>().controller_->getInterruptsEnabled())
-            fmt::println(
-                "warning: interrupts are still disabled after forking");
-
-        ProcessManager& proc_mgr = *instance.as<Kernel>().proccess_manager_;
-        return static_cast<int32_t>(
-            proc_mgr.runProcess(pid, instance, execve_stack));
-    };
     std::function<int32_t(Instance&, int32_t)> process_terminate_func =
         [](Instance& instance, uint32_t pid) -> int32_t {
         ProcessManager& proc_mgr = *instance.as<Kernel>().proccess_manager_;
@@ -334,7 +327,9 @@ Expected<Imports> Kernel::createImports() {
 
     Function process_load = Function::createExternal(process_load_func);
     Function process_destroy = Function::createExternal(process_destroy_func);
-    Function process_run = Function::createExternal(process_run_func);
+    constexpr auto process_run_signature =
+        Function::Signature<int32_t(int32_t, int32_t)>();
+    Function process_run(run_process, 0, 2, process_run_signature);
     Function process_terminate =
         Function::createExternal(process_terminate_func);
     Function process_clone = Function::createExternal(process_clone_func);
@@ -558,8 +553,10 @@ Expected<void> Kernel::setupDeviceManager() {
     return {};
 }
 
-Expected<void> Kernel::setupProcessManager() {
-    proccess_manager_ = std::make_unique<ProcessManager>(*this);
+Expected<void>
+Kernel::setupProcessManager(std::unique_ptr<RunProcess> run_process) {
+    proccess_manager_ =
+        std::make_unique<ProcessManager>(*this, std::move(run_process));
     return {};
 }
 
@@ -575,7 +572,7 @@ void Kernel::run(operations::OperationBase& entry) {
 
     Context* current_context = &active_instance_->getActiveContext();
     operations::Continuation2 continuation =
-        entry.action2(*this, current_context->getStackPointer());
+        entry.action2(*active_instance_, current_context->getStackPointer());
     while (continuation.next) {
         Context& active_context = active_instance_->getActiveContext();
         if (&active_context != current_context) {
@@ -584,8 +581,8 @@ void Kernel::run(operations::OperationBase& entry) {
             continuation.stack_pointer = current_context->getStackPointer();
         }
 
-        continuation =
-            continuation.next->action2(*this, continuation.stack_pointer);
+        continuation = continuation.next->action2(*active_instance_,
+                                                  continuation.stack_pointer);
 
         // check irq
         if (!continuation.next && controller_->getInterruptsEnabled())
