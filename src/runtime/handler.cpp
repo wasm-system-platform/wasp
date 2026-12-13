@@ -212,9 +212,9 @@ operations::Continuation PageFault::action(Instance& instance) {
 operations::Continuation2 PageFault::action2(Instance& instance,
                                              Value* stack_pointer) const {
     // pop all arguments from the faulting instance
-    int32_t faulting_address = stack_pointer[-2].i32;
-    int32_t access_type = stack_pointer[-1].i32;
-    stack_pointer -= 2;
+    const int32_t faulting_address = stack_pointer[-2].i32;
+    const int32_t access_type = stack_pointer[-1].i32;
+    Value* suspended_stack_pointer = stack_pointer - 2;
 
     uint32_t pid =
         instance.is<Kernel>() ? UINT32_MAX : instance.as<Process>().getId();
@@ -222,21 +222,29 @@ operations::Continuation2 PageFault::action2(Instance& instance,
     Kernel& kernel = instance.is<Kernel>() ? instance.as<Kernel>()
                                            : instance.as<Process>().getKernel();
 
-    instance.getActiveContext().setStackPointer(stack_pointer);
+    instance.getActiveContext().setStackPointer(suspended_stack_pointer);
     kernel.suspend(instance);
 
     Context& kernel_ctx = kernel.getActiveContext();
-
-    stack_pointer = kernel_ctx.getStackPointer();
-    stack_pointer[0] = static_cast<int32_t>(pid);
-    stack_pointer[1] = faulting_address;
-    stack_pointer[2] = access_type;
+    Value* kernel_stack_pointer = kernel_ctx.getStackPointer();
+    kernel_stack_pointer[0] = static_cast<int32_t>(pid);
+    kernel_stack_pointer[1] = faulting_address;
+    kernel_stack_pointer[2] = access_type;
 
     kernel_ctx.getEpilogues().push(&epilogue_);
 
     Function& page_fault_handler =
         kernel.getGlobalState().getFunction(handler_idx_);
-    return page_fault_handler.enterFrame2(stack_pointer + 3);
+    operations::Continuation2 handler =
+        page_fault_handler.enterFrame2(kernel_stack_pointer + 3);
+    kernel_ctx.setStackPointer(handler.stack_pointer);
+
+    /* A userspace fault switches to the kernel context, so the run loop must
+     * restore the saved userspace stack pointer and take the handler stack
+     * from the kernel context.  A kernel fault keeps the current context and
+     * can continue directly with the handler frame. */
+    return {handler.next, instance.is<Kernel>() ? handler.stack_pointer
+                                                : suspended_stack_pointer};
 }
 
 operations::Continuation PageFault::Epilogue::action(Instance& instance) {
