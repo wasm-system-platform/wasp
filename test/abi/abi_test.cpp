@@ -80,6 +80,21 @@ TEST(AbiProcessSwitch, RunsChildInItsOwnContext) {
     ASSERT_TRUE(process->getGlobalState().getMemory().load(0x2000, marker));
     EXPECT_EQ(0xC0DEF00Du, marker);
 
+    std::uint32_t syscall_result = 0;
+    ASSERT_TRUE(
+        process->getGlobalState().getMemory().load(0x2004, syscall_result));
+    EXPECT_EQ(0x12345678u, syscall_result);
+
+    std::uint32_t guard_check = 0;
+    ASSERT_TRUE(
+        process->getGlobalState().getMemory().load(0x2008, guard_check));
+    EXPECT_EQ(0u, guard_check);
+
+    Expected<std::int32_t> syscall_ok = (*kernel)->callRet(
+        "abi_syscall_check", static_cast<std::int32_t>(pid), 0);
+    ASSERT_TRUE(syscall_ok) << syscall_ok.error().toString();
+    EXPECT_EQ(1, *syscall_ok);
+
     Expected<std::int32_t> alive =
         (*kernel)->callRet("abi_process_alive", 0, 0);
     ASSERT_TRUE(alive) << alive.error().toString();
