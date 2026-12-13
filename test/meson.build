@@ -222,6 +222,8 @@ abi_programs = {
   'abi_mmu': 'abi/programs/mmu.c',
   'abi_interrupt': 'abi/programs/interrupt.c',
   'abi_i64_store': 'abi/programs/i64_store.c',
+  'abi_process_switch': 'abi/programs/process_switch.c',
+  'abi_process_child': 'abi/programs/process_child.c',
 }
 
 abi_cflags = [

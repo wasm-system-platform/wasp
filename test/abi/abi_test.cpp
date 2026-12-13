@@ -1,16 +1,28 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <memory>
+#include <span>
 #include <string>
+#include <vector>
 
 #include "devices/timer.hpp"
 #include "runtime/device_manager.hpp"
 #include "runtime/kernel.hpp"
+#include "runtime/process_manager.hpp"
 #include "test_config.hpp"
 
 namespace wasptest {
 namespace {
+
+std::vector<std::uint8_t> readProgram(const std::string& name) {
+    const std::string path = std::string(WASP_TEST_PROGRAM_DIR) + "/" + name;
+    std::ifstream file(path, std::ios::binary);
+    return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(file),
+                                     std::istreambuf_iterator<char>());
+}
 
 TEST(AbiMmu, HandlesPageFaultsAndBulkMemory) {
     const std::string path =
@@ -36,6 +48,42 @@ TEST(AbiI64Store, VirtualMemoryStore) {
     Expected<std::int32_t> result = (*kernel)->callRet("abi_i64_store", 0, 0);
     ASSERT_TRUE(result) << result.error().toString();
     EXPECT_EQ(0, *result);
+}
+
+TEST(AbiProcessSwitch, RunsChildInItsOwnContext) {
+    const std::string path =
+        std::string(WASP_TEST_PROGRAM_DIR) + "/abi_process_switch.wasm";
+
+    Expected<std::shared_ptr<runtime::Kernel>> kernel =
+        runtime::Kernel::create(path);
+    ASSERT_TRUE(kernel) << kernel.error().toString();
+
+    std::vector<std::uint8_t> child_bytes =
+        readProgram("abi_process_child.wasm");
+    ASSERT_FALSE(child_bytes.empty());
+
+    runtime::ProcessManager& manager = (*kernel)->getProcessManager();
+    std::uint32_t pid = 0;
+    std::span<const std::uint8_t> child_span(child_bytes);
+
+    EXPECT_EQ(Errno::success, manager.createProcess(**kernel, child_span, pid));
+
+    Expected<void> started =
+        (*kernel)->call("abi_process_switch", static_cast<std::int32_t>(pid));
+    ASSERT_TRUE(started) << started.error().toString();
+
+    std::shared_ptr<runtime::Process> process;
+    ASSERT_EQ(Errno::success, manager.getProcess(pid, process));
+    ASSERT_NE(nullptr, process);
+
+    std::uint32_t marker = 0;
+    ASSERT_TRUE(process->getGlobalState().getMemory().load(0x2000, marker));
+    EXPECT_EQ(0xC0DEF00Du, marker);
+
+    Expected<std::int32_t> alive =
+        (*kernel)->callRet("abi_process_alive", 0, 0);
+    ASSERT_TRUE(alive) << alive.error().toString();
+    EXPECT_EQ(42, *alive);
 }
 
 TEST(AbiInterrupt, TimerInterruptHandler) {
