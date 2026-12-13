@@ -1,4 +1,5 @@
 #include <iostream>
+#include <string_view>
 #include <utility>
 
 #include "host/arch.hpp"
@@ -8,6 +9,25 @@
 #include "runtime/kernel.hpp"
 
 namespace runtime {
+
+namespace {
+
+uint32_t findFunctionImportIndex(const grammar::Module& module,
+                                 std::string_view module_name,
+                                 std::string_view function_name) {
+    uint32_t index = 0;
+    for (const grammar::FunctionImport& import :
+         module.getImportSection().getFunctionImports()) {
+        if (import.getModule().value() == module_name &&
+            import.getName().value() == function_name)
+            return index;
+        ++index;
+    }
+
+    return UINT32_MAX;
+}
+
+} // namespace
 
 Expected<std::shared_ptr<Kernel>>
 Kernel::create(const std::string& kernel_path) {
@@ -35,11 +55,8 @@ Kernel::create(const std::string& kernel_path) {
     if (!module_exp)
         return Unexpected(PROPAGATE(module_exp));
 
-    // process.run needs a long-lived operation owned by the process manager.
-    std::unique_ptr<RunProcess> run_process = std::make_unique<RunProcess>();
-
     // create imports to be supplied
-    Expected<Imports> imports_exp = Kernel::createImports(run_process.get());
+    Expected<Imports> imports_exp = Kernel::createImports();
     if (!imports_exp)
         return Unexpected(PROPAGATE(imports_exp));
 
@@ -64,6 +81,9 @@ Kernel::create(const std::string& kernel_path) {
     std::shared_ptr<Kernel> kernel = std::make_shared<Builder>(
         std::move(*global_state_exp), *exports_exp, *module_exp);
 
+    kernel->process_run_idx_ =
+        findFunctionImportIndex(*module_exp, "process", "run");
+
     // check if all handlers are there (interrupt, syscall, page fault)
     Expected<void> result = kernel->validateExports();
     if (!result)
@@ -82,7 +102,7 @@ Kernel::create(const std::string& kernel_path) {
     if (!result)
         return Unexpected(PROPAGATE(result));
 
-    result = kernel->setupProcessManager(std::move(run_process));
+    result = kernel->setupProcessManager();
     if (!result)
         return Unexpected(PROPAGATE(result));
 
@@ -100,7 +120,7 @@ bool Kernel::functionExists(uint32_t idx, size_t signature) {
     return true;
 }
 
-Expected<Imports> Kernel::createImports(RunProcess* run_process) {
+Expected<Imports> Kernel::createImports() {
     Imports imports;
 
     // Interrupts
@@ -327,9 +347,13 @@ Expected<Imports> Kernel::createImports(RunProcess* run_process) {
 
     Function process_load = Function::createExternal(process_load_func);
     Function process_destroy = Function::createExternal(process_destroy_func);
+    /* Replaced by the ProcessManager-owned Runner_ operation before the
+     * kernel starts executing.  A null placeholder keeps module creation
+     * independent of ProcessManager's construction order. */
     constexpr auto process_run_signature =
         Function::Signature<int32_t(int32_t, int32_t)>();
-    Function process_run(run_process, 0, 2, process_run_signature);
+    Function process_run(static_cast<operations::Operation>(nullptr), 0, 2,
+                         process_run_signature);
     Function process_terminate =
         Function::createExternal(process_terminate_func);
     Function process_clone = Function::createExternal(process_clone_func);
@@ -553,10 +577,18 @@ Expected<void> Kernel::setupDeviceManager() {
     return {};
 }
 
-Expected<void>
-Kernel::setupProcessManager(std::unique_ptr<RunProcess> run_process) {
-    proccess_manager_ =
-        std::make_unique<ProcessManager>(*this, std::move(run_process));
+Expected<void> Kernel::setupProcessManager() {
+    proccess_manager_ = std::make_unique<ProcessManager>(*this);
+
+    if (process_run_idx_ != UINT32_MAX) {
+        constexpr auto process_run_signature =
+            Function::Signature<int32_t(int32_t, int32_t)>();
+        std::vector<Function>& functions = getGlobalState().getFunctions();
+        assert(process_run_idx_ < functions.size());
+        functions[process_run_idx_] = Function(
+            proccess_manager_->runnerOperation(), 0, 2, process_run_signature);
+    }
+
     return {};
 }
 

@@ -48,15 +48,16 @@ Errno ProcessManager::runProcess(uint32_t pid, Instance& instance,
     return Errno::success;
 }
 
-operations::Continuation RunProcess::action(Instance& instance) {
+operations::Continuation ProcessManager::Runner_::action(Instance& instance) {
     assert(false && "Use of deprecated Function!");
     return nullptr;
 }
 
-operations::Continuation2 RunProcess::action2(Instance& instance,
-                                              Value* stack_pointer) const {
-    Kernel& kernel = instance.as<Kernel>();
-    ProcessManager& proc_mgr = kernel.getProcessManager();
+operations::Continuation2
+ProcessManager::Runner_::action2(Instance& instance,
+                                 Value* stack_pointer) const {
+    Kernel& kernel = manager_.kernel_;
+    ProcessManager& proc_mgr = manager_;
 
     const uint32_t pid = static_cast<uint32_t>(stack_pointer[-2].i32);
     const uint32_t execve_stack = static_cast<uint32_t>(stack_pointer[-1].i32);

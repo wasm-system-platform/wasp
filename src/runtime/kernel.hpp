@@ -51,15 +51,16 @@ private:
 
     std::unique_ptr<MemoryManagementUnit> mmu_;
     std::unique_ptr<ProcessManager> proccess_manager_;
+    uint32_t process_run_idx_ = UINT32_MAX;
 
-    static Expected<Imports> createImports(RunProcess* run_process);
+    static Expected<Imports> createImports();
 
     Expected<void> validateExports();
 
     Expected<void> setupInterruptController();
     Expected<void> setupMMU();
     Expected<void> setupDeviceManager();
-    Expected<void> setupProcessManager(std::unique_ptr<RunProcess> run_process);
+    Expected<void> setupProcessManager();
 
     void run(operations::OperationBase& operation) override;
 };
