@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 
 #include "runtime/operations/operations_control.hpp"
@@ -38,7 +39,7 @@ public:
     }
 
     inline void resize(size_t new_size) { top = new_size; }
-    const Value* data() { return data_.data(); }
+    const Value* data() const { return data_.data(); }
 
     void clear() { top = 0; }
 
@@ -127,7 +128,14 @@ public:
     }
     Context(const Context& other, uint32_t id)
         : id_(id), locals_(other.locals_), stack_(other.stack_),
-          epilogues_(other.epilogues_), run_state_(other.run_state_) {}
+          epilogues_(other.epilogues_), indirect_stack_(other.indirect_stack_),
+          run_state_(other.run_state_) {
+        const std::ptrdiff_t stack_offset =
+            other.stack_pointer_ == nullptr
+                ? 0
+                : other.stack_pointer_ - other.stack_.data();
+        stack_pointer_ = const_cast<Value*>(stack_.data()) + stack_offset;
+    }
 
     inline uint32_t getId() const { return id_; }
 

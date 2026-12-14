@@ -83,6 +83,8 @@ Kernel::create(const std::string& kernel_path) {
 
     kernel->process_run_idx_ =
         findFunctionImportIndex(*module_exp, "process", "run");
+    kernel->process_resume_idx_ =
+        findFunctionImportIndex(*module_exp, "process", "resume");
 
     // check if all handlers are there (interrupt, syscall, page fault)
     Expected<void> result = kernel->validateExports();
@@ -309,17 +311,6 @@ Expected<Imports> Kernel::createImports() {
         ProcessManager& proc_mgr = *instance.as<Kernel>().proccess_manager_;
         return static_cast<int32_t>(proc_mgr.cloneProcess(pid, *child_pid_ptr));
     };
-    std::function<int32_t(Instance&, int32_t, int32_t)> process_resume_func =
-        [](Instance& instance, uint32_t pid, int32_t retval) -> int32_t {
-        Kernel& kernel = instance.as<Kernel>();
-        if (!kernel.controller_->getInterruptsEnabled())
-            fmt::println(
-                "warning: interrupts are still disabled after forking");
-
-        ProcessManager& proc_mgr = *kernel.proccess_manager_;
-        return static_cast<int32_t>(
-            proc_mgr.resumeProcess(pid, kernel, retval));
-    };
     std::function<int32_t(Instance&, int32_t, int32_t, int32_t, int32_t)>
         process_read_memory_func = [](Instance& instance, uint32_t pid,
                                       uint32_t kbuf, uint32_t pbuf,
@@ -357,7 +348,8 @@ Expected<Imports> Kernel::createImports() {
     Function process_terminate =
         Function::createExternal(process_terminate_func);
     Function process_clone = Function::createExternal(process_clone_func);
-    Function process_resume = Function::createExternal(process_resume_func);
+    Function process_resume(static_cast<operations::Operation>(nullptr), 0, 2,
+                            process_run_signature);
     Function process_read_memory =
         Function::createExternal(process_read_memory_func);
     Function process_read_memory_cstring =
@@ -580,13 +572,22 @@ Expected<void> Kernel::setupDeviceManager() {
 Expected<void> Kernel::setupProcessManager() {
     proccess_manager_ = std::make_unique<ProcessManager>(*this);
 
+    constexpr auto process_operation_signature =
+        Function::Signature<int32_t(int32_t, int32_t)>();
+    std::vector<Function>& functions = getGlobalState().getFunctions();
+
     if (process_run_idx_ != UINT32_MAX) {
-        constexpr auto process_run_signature =
-            Function::Signature<int32_t(int32_t, int32_t)>();
-        std::vector<Function>& functions = getGlobalState().getFunctions();
         assert(process_run_idx_ < functions.size());
-        functions[process_run_idx_] = Function(
-            proccess_manager_->runnerOperation(), 0, 2, process_run_signature);
+        functions[process_run_idx_] =
+            Function(proccess_manager_->runnerOperation(), 0, 2,
+                     process_operation_signature);
+    }
+
+    if (process_resume_idx_ != UINT32_MAX) {
+        assert(process_resume_idx_ < functions.size());
+        functions[process_resume_idx_] =
+            Function(proccess_manager_->resumerOperation(), 0, 2,
+                     process_operation_signature);
     }
 
     return {};

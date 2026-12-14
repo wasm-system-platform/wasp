@@ -111,27 +111,45 @@ Errno ProcessManager::cloneProcess(uint32_t pid, uint32_t& clone_pid) {
     return result;
 }
 
-Errno ProcessManager::resumeProcess(uint32_t pid, Kernel& kernel,
-                                    int32_t retval) {
-    if (pid >= processes_.size())
-        return Errno::invalid;
+operations::Continuation ProcessManager::Resumer_::action(Instance& instance) {
+    assert(false && "Use of deprecated Function!");
+    return nullptr;
+}
 
-    std::shared_ptr<Process>& proc = processes_[pid];
-    if (!proc)
-        return Errno::invalid;
+operations::Continuation2
+ProcessManager::Resumer_::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    Kernel& kernel = manager_.kernel_;
 
-    Context& proc_ctx = proc->getActiveContext();
-    if (proc_ctx.getRunState() != Context::RunState::in_syscall) {
-        fmt::println("{}: impl error?", __PRETTY_FUNCTION__);
-        __builtin_trap();
-        return Errno::invalid;
+    const uint32_t pid = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const int32_t retval = stack_pointer[-1].i32;
+
+    if (!kernel.controller_->getInterruptsEnabled())
+        fmt::println("warning: interrupts are still disabled after forking");
+
+    Errno result = Errno::success;
+    std::shared_ptr<Process> proc;
+
+    if (pid >= manager_.processes_.size() ||
+        !(proc = manager_.processes_[pid])) {
+        result = Errno::invalid;
+    } else {
+        Context& proc_ctx = proc->getActiveContext();
+        if (proc_ctx.getRunState() != Context::RunState::in_syscall) {
+            fmt::println("{}: impl error?", __PRETTY_FUNCTION__);
+            __builtin_trap();
+            result = Errno::invalid;
+        } else {
+            Value* proc_stack_pointer = proc_ctx.getStackPointer();
+            proc_stack_pointer[0] = retval;
+            proc_ctx.setStackPointer(proc_stack_pointer + 1);
+            proc_ctx.setRunState(Context::RunState::running);
+            kernel.switchToInstance(*proc);
+        }
     }
 
-    proc_ctx.pushI32(retval);
-    proc_ctx.setRunState(Context::RunState::running);
-
-    kernel.switchToInstance(*proc);
-    return Errno::success;
+    stack_pointer[0] = static_cast<int32_t>(result);
+    return {nullptr, stack_pointer + 1};
 }
 
 Errno ProcessManager::getProcess(uint32_t pid,

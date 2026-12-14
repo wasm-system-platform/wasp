@@ -52,6 +52,7 @@ private:
     std::unique_ptr<MemoryManagementUnit> mmu_;
     std::unique_ptr<ProcessManager> proccess_manager_;
     uint32_t process_run_idx_ = UINT32_MAX;
+    uint32_t process_resume_idx_ = UINT32_MAX;
 
     static Expected<Imports> createImports();
 
