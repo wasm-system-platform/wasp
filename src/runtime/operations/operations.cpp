@@ -1541,10 +1541,16 @@ Continuation2 I32Load16Unsigned::action2(Instance& instance,
                          addr_),
                     stack_pointer};
     } else {
-        return {trap(instance,
-                     "i32.load16_u virtual memory is not supported by action2",
-                     addr_),
-                stack_pointer};
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
     }
 
     TRACE("[{:3}] {}: i32.load16_u {} {}: ({}) -> ({})",
