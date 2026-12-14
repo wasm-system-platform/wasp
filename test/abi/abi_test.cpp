@@ -284,5 +284,71 @@ TEST(AbiInterrupt, TimerInterruptHandler) {
     EXPECT_EQ(0, *result);
 }
 
+TEST(AbiInterrupt, UserspaceInterruptAfterProcessResume) {
+    runtime::DeviceManager::instance().plugIn(std::make_shared<Timer>());
+
+    const std::string path =
+        std::string(WASP_TEST_PROGRAM_DIR) + "/abi_userspace_interrupt.wasm";
+
+    Expected<std::shared_ptr<runtime::Kernel>> kernel =
+        runtime::Kernel::create(path);
+    ASSERT_TRUE(kernel) << kernel.error().toString();
+
+    std::vector<std::uint8_t> child_bytes =
+        readProgram("abi_userspace_interrupt_child.wasm");
+    ASSERT_FALSE(child_bytes.empty());
+
+    runtime::ProcessManager& manager = (*kernel)->getProcessManager();
+    std::uint32_t parent_pid = 0;
+    std::span<const std::uint8_t> child_span(child_bytes);
+
+    EXPECT_EQ(Errno::success,
+              manager.createProcess(**kernel, child_span, parent_pid));
+
+    Expected<void> started = (*kernel)->call(
+        "abi_start_parent", static_cast<std::int32_t>(parent_pid));
+    ASSERT_TRUE(started) << started.error().toString();
+
+    std::shared_ptr<runtime::Process> parent;
+    ASSERT_EQ(Errno::success, manager.getProcess(parent_pid, parent));
+    ASSERT_NE(nullptr, parent);
+
+    auto load = [](runtime::Process& process, std::uint32_t addr) {
+        std::uint32_t value = 0;
+        EXPECT_TRUE(process.getGlobalState().getMemory().load(addr, value));
+        return value;
+    };
+
+    EXPECT_EQ(0x50415245u, load(*parent, 0x2000));
+    const std::uint32_t child_pid = load(*parent, 0x2004);
+    EXPECT_EQ(0u, load(*parent, 0x2008));
+    EXPECT_NE(0u, child_pid);
+    EXPECT_NE(parent_pid, child_pid);
+
+    std::shared_ptr<runtime::Process> child;
+    ASSERT_EQ(Errno::success, manager.getProcess(child_pid, child));
+    ASSERT_NE(nullptr, child);
+
+    EXPECT_EQ(0u, load(*child, 0x2020));
+
+    Expected<void> resumed = (*kernel)->call(
+        "abi_resume_child", static_cast<std::int32_t>(child_pid));
+    ASSERT_TRUE(resumed) << resumed.error().toString();
+
+    EXPECT_EQ(0x4348494Cu, load(*child, 0x2020));
+    EXPECT_GE(load(*child, 0x2024), 3u);
+    EXPECT_EQ(0u, load(*child, 0x2028));
+
+    Expected<std::int32_t> checked = (*kernel)->callRet(
+        "abi_interrupt_check", static_cast<std::int32_t>(child_pid), 0);
+    ASSERT_TRUE(checked) << checked.error().toString();
+    EXPECT_EQ(1, *checked);
+
+    /* The parent's state must remain isolated from the child's execution. */
+    EXPECT_EQ(0x50415245u, load(*parent, 0x2000));
+    EXPECT_EQ(child_pid, load(*parent, 0x2004));
+    EXPECT_EQ(0u, load(*parent, 0x2008));
+}
+
 } // namespace
 } // namespace wasptest

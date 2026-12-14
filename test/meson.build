@@ -231,6 +231,9 @@ abi_programs = {
   'abi_load16_u': 'abi/programs/load16u.c',
   'abi_process_resume': 'abi/programs/process_resume.c',
   'abi_process_resume_child': 'abi/programs/process_resume_child.c',
+  'abi_userspace_interrupt': 'abi/programs/userspace_interrupt.c',
+  'abi_userspace_interrupt_child':
+    'abi/programs/userspace_interrupt_child.c',
 }
 
 abi_cflags = [
