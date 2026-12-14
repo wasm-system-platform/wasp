@@ -226,6 +226,7 @@ abi_programs = {
   'abi_process_child': 'abi/programs/process_child.c',
   'abi_page_fault': 'abi/programs/page_fault.c',
   'abi_page_fault_child': 'abi/programs/page_fault_child.c',
+  'abi_store16': 'abi/programs/store16.c',
 }
 
 abi_cflags = [
