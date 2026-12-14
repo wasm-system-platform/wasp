@@ -2410,10 +2410,16 @@ Continuation2 I64Store32::action2(Instance& instance,
                          addr_),
                     stack_pointer};
     } else {
-        return {trap(instance,
-                     "i64.store32 virtual memory is not supported by action2",
-                     addr_),
-                stack_pointer};
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, static_cast<uint32_t>(value), &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
     }
 
     TRACE("[{:3}] {}: i64.store32 {} {}: ({}, {}) -> ()",
