@@ -346,6 +346,20 @@ TEST(AbiCheckpoint, RestoresSetjmpLongjmpAndSignalState) {
     EXPECT_EQ(1, *checked);
 }
 
+TEST(AbiContext, SwitchesNestedContexts) {
+    const std::string path =
+        std::string(WASP_TEST_PROGRAM_DIR) + "/abi_context_switch.wasm";
+
+    Expected<std::shared_ptr<runtime::Kernel>> kernel =
+        runtime::Kernel::create(path);
+    ASSERT_TRUE(kernel) << kernel.error().toString();
+
+    Expected<std::int32_t> result =
+        (*kernel)->callRet("abi_context_switch_test", 0, 0);
+    ASSERT_TRUE(result) << result.error().toString();
+    EXPECT_EQ(0, *result);
+}
+
 TEST(AbiSignal, DeliversHandlerAndResumesProcess) {
     const std::string path =
         std::string(WASP_TEST_PROGRAM_DIR) + "/abi_signal.wasm";

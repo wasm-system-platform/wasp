@@ -36,6 +36,11 @@ struct timer_set_cmd {
     uint32_t repeat_count;
 } __attribute__((packed));
 
+struct timer_time_get_cmd {
+    int32_t result;
+    uint64_t timestamp_ns;
+} __attribute__((packed));
+
 int wasp_process_run(int pid, int execve_stack)
     __attribute__((import_module("process"), import_name("run")));
 int wasp_process_clone(int pid, int* child_pid_out)
@@ -55,6 +60,7 @@ static volatile int kernel_irq_count;
 static volatile int handler_failed;
 static volatile int last_syscall_pid = -1;
 static volatile int syscall_count;
+static volatile int epilogue_stall_done;
 
 static int find_timer(void) {
     struct device_info info;
@@ -131,6 +137,38 @@ void interrupt_handler(int pid, int vec) {
     if (handler_guard != 0x5A5A)
         handler_failed = 1;
 
+    /* Keep the first process interrupt in the kernel long enough for another
+     * timer tick to be queued, exercising pending IRQ delivery right after
+     * the interrupt epilogue switches back to the process. */
+    if (process_irq_count == 1 && !epilogue_stall_done) {
+        epilogue_stall_done = 1;
+
+        struct timer_time_get_cmd start_cmd;
+        start_cmd.result = -1;
+        start_cmd.timestamp_ns = 0;
+        if (wasp_device_io(timer_port, TIMER_CMD_GET_TIME, &start_cmd,
+                           sizeof(start_cmd)) != 0 ||
+            start_cmd.result != 0) {
+            handler_failed = 1;
+        } else {
+            const uint64_t deadline =
+                start_cmd.timestamp_ns + 3ULL * TIMER_INTERVAL_NS;
+            for (;;) {
+                struct timer_time_get_cmd now_cmd;
+                now_cmd.result = -1;
+                now_cmd.timestamp_ns = 0;
+                if (wasp_device_io(timer_port, TIMER_CMD_GET_TIME, &now_cmd,
+                                   sizeof(now_cmd)) != 0 ||
+                    now_cmd.result != 0) {
+                    handler_failed = 1;
+                    break;
+                }
+                if (now_cmd.timestamp_ns >= deadline)
+                    break;
+            }
+        }
+    }
+
     if (process_irq_count >= TARGET_IRQS && timer_running)
         stop_timer();
 }
@@ -194,6 +232,7 @@ void abi_start_parent(int pid) {
     handler_failed = 0;
     last_syscall_pid = -1;
     syscall_count = 0;
+    epilogue_stall_done = 0;
 
     wasp_irq_enable();
     (void)wasp_process_run(pid, 0);

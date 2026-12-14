@@ -240,6 +240,7 @@ abi_programs = {
   'abi_checkpoint': 'abi/programs/checkpoint.c',
   'abi_checkpoint_child': 'abi/programs/checkpoint_child.c',
   'abi_store32': 'abi/programs/store32.c',
+  'abi_context_switch': 'abi/programs/context_switch.c',
 }
 
 abi_cflags = [
