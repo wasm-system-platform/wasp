@@ -290,21 +290,26 @@ PageFault::Epilogue::action2(Instance& instance, Value* stack_pointer) const {
 /******************/
 
 operations::Continuation Signal::action(Instance& instance) {
-    Kernel& kernel = instance.as<Kernel>();
-    Context& kernel_ctxt = kernel.getActiveContext();
+    assert(false && "Use of deprecated Function!");
+    return nullptr;
+}
 
-    uint32_t pid = static_cast<uint32_t>(kernel_ctxt.getLocal(0).i32);
-    uint32_t handler_idx = static_cast<uint32_t>(kernel_ctxt.getLocal(1).i32);
-    int32_t signal = kernel_ctxt.getLocal(2).i32;
+operations::Continuation2 Signal::action2(Instance& instance,
+                                          Value* stack_pointer) const {
+    Kernel& kernel = instance.as<Kernel>();
+
+    const uint32_t pid = static_cast<uint32_t>(stack_pointer[-3].i32);
+    const uint32_t handler_idx = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const int32_t signal = stack_pointer[-1].i32;
 
     ProcessManager& proc_mgr = kernel.getProcessManager();
     std::shared_ptr<Process> proc;
 
     Errno result = proc_mgr.getProcess(pid, proc);
     if (result != Errno::success) {
-        kernel_ctxt.pushI32(std::to_underlying(result));
+        stack_pointer[0] = static_cast<int32_t>(result);
         fmt::println("wrong pid");
-        return nullptr;
+        return {nullptr, stack_pointer + 1};
     }
 
     /* Find process handler function. */
@@ -314,9 +319,9 @@ operations::Continuation Signal::action(Instance& instance) {
 
     if (handler_idx >= indirections.size() ||
         indirections[handler_idx] >= functions.size()) {
-        kernel_ctxt.pushI32(std::to_underlying(Errno::invalid));
+        stack_pointer[0] = static_cast<int32_t>(Errno::invalid);
         fmt::println("wrong handler addr");
-        return nullptr;
+        return {nullptr, stack_pointer + 1};
     }
 
     /* Handler must be of type (i32) -> (). */
@@ -324,41 +329,46 @@ operations::Continuation Signal::action(Instance& instance) {
 
     Function& func = functions[indirections[handler_idx]];
     if (func.getSignature() != signature) {
-        kernel_ctxt.pushI32(std::to_underlying(Errno::invalid));
+        stack_pointer[0] = static_cast<int32_t>(Errno::invalid);
         fmt::println("wrong signature");
-        return nullptr;
+        return {nullptr, stack_pointer + 1};
     }
 
-    /* Prepare process state. */
-    Context& proc_ctxt = proc->getActiveContext();
-    proc_ctxt.pushI32(handler_idx);
-    proc_ctxt.getStack().push(signal);
-    proc_ctxt.getEpilogues().push(&epilogue_);
+    /* Prepare process state for the signal handler call. */
+    Context& proc_ctx = proc->getActiveContext();
+    Value* process_stack_pointer = proc_ctx.getStackPointer();
+    process_stack_pointer[0] = signal;
+
+    operations::Continuation2 handler =
+        func.enterFrame2(process_stack_pointer + 1);
+    proc_ctx.setStackPointer(handler.stack_pointer);
+
+    epilogues_.emplace_back(process_stack_pointer);
+    proc_ctx.getEpilogues().push(&epilogues_.back());
 
     if (!kernel.controller_->getInterruptsEnabled())
         fmt::println("warning: interrupts are still disabled when signaling");
 
+    /* Complete the kernel-side call with success while the handler runs. */
+    stack_pointer[0] = static_cast<int32_t>(Errno::success);
+    Value* kernel_stack_pointer = stack_pointer + 1;
+    kernel.getActiveContext().setStackPointer(kernel_stack_pointer);
+
     /* Switch to process and call the handler function. */
     kernel.signal(*proc);
-    return func.enterFrame(proc_ctxt);
+    return {handler.next, kernel_stack_pointer};
 }
 
 operations::Continuation Signal::Epilogue::action(Instance& instance) {
-    Context& ctxt = instance.getActiveContext();
-    uint32_t handler_idx = ctxt.pop().i32;
-
-    std::vector<Function>& functions = instance.getGlobalState().getFunctions();
-    std::vector<uint32_t>& indirections =
-        instance.getGlobalState().getIndirections();
-
-    Function& func = functions[indirections[handler_idx]];
-    func.leaveFrame(instance.getActiveContext());
-
-    Kernel& kernel = instance.as<Process>().getKernel();
-    kernel.getActiveContext().getStack().push(
-        std::to_underlying(Errno::success));
-    kernel.resume();
+    assert(false && "Use of deprecated Function!");
     return nullptr;
+}
+
+operations::Continuation2 Signal::Epilogue::action2(Instance& instance,
+                                                    Value*) const {
+    Kernel& kernel = instance.as<Process>().getKernel();
+    kernel.resume();
+    return {nullptr, process_stack_pointer_};
 }
 
 } // namespace runtime

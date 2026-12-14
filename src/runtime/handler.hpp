@@ -1,5 +1,7 @@
 #pragma once
 
+#include <deque>
+
 #include "runtime/operations/operations.hpp"
 
 namespace runtime {
@@ -132,14 +134,24 @@ public:
     Signal() : Handler(static_cast<uint32_t>(-1)) {}
 
     operations::Continuation action(Instance& instance) override;
+    operations::Continuation2 action2(Instance& instance,
+                                      Value* stack_pointer) const override;
 
 private:
     class Epilogue : public Handler::Epilogue {
     public:
+        explicit Epilogue(Value* process_stack_pointer)
+            : process_stack_pointer_(process_stack_pointer) {}
+
         operations::Continuation action(Instance& instance) override;
+        operations::Continuation2 action2(Instance& instance,
+                                          Value* stack_pointer) const override;
+
+    private:
+        Value* process_stack_pointer_;
     };
 
-    Epilogue epilogue_;
+    mutable std::deque<Epilogue> epilogues_;
 };
 
 } // namespace runtime
