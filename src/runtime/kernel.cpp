@@ -12,6 +12,33 @@ namespace runtime {
 
 namespace {
 
+class ContextSwitch : public operations::OperationBase {
+public:
+    operations::Continuation action(Instance& instance) override {
+        assert(false && "Use of deprecated Function!");
+        return nullptr;
+    }
+
+    operations::Continuation2 action2(Instance& instance,
+                                      Value* stack_pointer) const override {
+        const uint32_t next_id = static_cast<uint32_t>(stack_pointer[-1].i32);
+        Context& old_context = instance.getActiveContext();
+
+        ContextManager& mgr = ContextManager::instance();
+        Errno result = mgr.switchContext(instance, next_id);
+        if (result != Errno::success) {
+            stack_pointer[0] = static_cast<int32_t>(result);
+            return {nullptr, stack_pointer + 1};
+        }
+
+        stack_pointer[0] = static_cast<int32_t>(Errno::success);
+        old_context.setStackPointer(stack_pointer + 1);
+
+        Context& new_context = instance.getActiveContext();
+        return {nullptr, new_context.getStackPointer()};
+    }
+};
+
 uint32_t findFunctionImportIndex(const grammar::Module& module,
                                  std::string_view module_name,
                                  std::string_view function_name) {
@@ -242,16 +269,11 @@ Expected<Imports> Kernel::createImports() {
         return std::to_underlying(mgr.destroyContext(cid)); */
         return static_cast<int32_t>(Errno::success);
     };
-    std::function<int32_t(Instance&, int32_t)> context_switch_func =
-        [](Instance& instance, uint32_t next_id) -> int32_t {
-        ContextManager& mgr = ContextManager::instance();
-        return static_cast<int32_t>(mgr.switchContext(instance, next_id));
-    };
-
     Function context_get = Function::createExternal(context_get_func);
     Function context_create = Function::createExternal(context_create_func);
     Function context_destroy = Function::createExternal(context_destroy_func);
-    Function context_switch = Function::createExternal(context_switch_func);
+    Function context_switch(std::make_unique<ContextSwitch>(),
+                            Function::Signature<int32_t(int32_t)>{});
 
     imports.emplace("context.get", std::move(context_get));
     imports.emplace("context.create", std::move(context_create));
@@ -603,17 +625,10 @@ void Kernel::run(operations::OperationBase& entry) {
     getActiveContext().setRunState(Context::RunState::running);
     getActiveContext().getEpilogues().push(nullptr);
 
-    Context* current_context = &active_instance_->getActiveContext();
     operations::Continuation2 continuation =
-        entry.action2(*active_instance_, current_context->getStackPointer());
+        entry.action2(*active_instance_,
+                      active_instance_->getActiveContext().getStackPointer());
     while (continuation.next) {
-        Context& active_context = active_instance_->getActiveContext();
-        if (&active_context != current_context) {
-            current_context->setStackPointer(continuation.stack_pointer);
-            current_context = &active_context;
-            continuation.stack_pointer = current_context->getStackPointer();
-        }
-
         continuation = continuation.next->action2(*active_instance_,
                                                   continuation.stack_pointer);
 

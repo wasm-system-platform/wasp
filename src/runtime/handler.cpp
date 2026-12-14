@@ -40,8 +40,7 @@ operations::Continuation2 Interrupt::action2(Instance& instance,
         interrupt_handler.enterFrame2(kernel_stack_pointer + 2);
     kernel_ctx.setStackPointer(handler.stack_pointer);
 
-    return {handler.next, instance.is<Kernel>() ? handler.stack_pointer
-                                                : suspended_stack_pointer};
+    return {handler.next, handler.stack_pointer};
 }
 
 operations::Continuation2
@@ -56,9 +55,9 @@ Interrupt::Epilogue::action2(Instance& instance, Value* stack_pointer) const {
 
     parent_.controller_.enableInterrupts();
 
-    kernel.resume();
+    Instance& resumed_instance = kernel.resume();
 
-    return {nullptr, kernel_stack_pointer};
+    return {nullptr, resumed_instance.getActiveContext().getStackPointer()};
 }
 
 /*******************/
@@ -138,7 +137,7 @@ operations::Continuation2 SysCall::action2(Instance& instance,
         syscall_handler.enterFrame2(kernel_stack_pointer + 8);
     kernel_ctx.setStackPointer(handler.stack_pointer);
 
-    return {handler.next, process_stack_pointer};
+    return {handler.next, handler.stack_pointer};
 }
 
 operations::Continuation SysCall::Epilogue::action(Instance& instance) {
@@ -178,13 +177,14 @@ SysCall::Epilogue::action2(Instance& instance, Value* stack_pointer) const {
     Context& process_ctx = process.getActiveContext();
     Value* process_stack_pointer = process_ctx.getStackPointer();
     process_stack_pointer[0] = result;
-    process_ctx.setStackPointer(process_stack_pointer + 1);
+    Value* resumed_stack_pointer = process_stack_pointer + 1;
+    process_ctx.setStackPointer(resumed_stack_pointer);
     process_ctx.setRunState(Context::RunState::running);
 
     if (!kernel.controller_->getInterruptsEnabled())
         fmt::println("warning: interrupts are still disabled after sys call");
 
-    return {nullptr, kernel_stack_pointer};
+    return {nullptr, resumed_stack_pointer};
 }
 
 /**********************/
@@ -245,12 +245,7 @@ operations::Continuation2 PageFault::action2(Instance& instance,
         page_fault_handler.enterFrame2(kernel_stack_pointer + 3);
     kernel_ctx.setStackPointer(handler.stack_pointer);
 
-    /* A userspace fault switches to the kernel context, so the run loop must
-     * restore the saved userspace stack pointer and take the handler stack
-     * from the kernel context.  A kernel fault keeps the current context and
-     * can continue directly with the handler frame. */
-    return {handler.next, instance.is<Kernel>() ? handler.stack_pointer
-                                                : suspended_stack_pointer};
+    return {handler.next, handler.stack_pointer};
 }
 
 operations::Continuation PageFault::Epilogue::action(Instance& instance) {
@@ -272,17 +267,20 @@ operations::Continuation PageFault::Epilogue::action(Instance& instance) {
 operations::Continuation2
 PageFault::Epilogue::action2(Instance& instance, Value* stack_pointer) const {
     Kernel& kernel = instance.as<Kernel>();
-    auto suspended_instance = kernel.resume();
 
     Function& page_fault_handler =
-        instance.getGlobalState().getFunction(parent_.handler_idx_);
-    stack_pointer = page_fault_handler.leaveFrameVoid(stack_pointer);
+        kernel.getGlobalState().getFunction(parent_.handler_idx_);
+    Value* kernel_stack_pointer =
+        page_fault_handler.leaveFrameVoid(stack_pointer);
+    kernel.getActiveContext().setStackPointer(kernel_stack_pointer);
 
-    if (suspended_instance.is<Process>() &&
+    Instance& resumed_instance = kernel.resume();
+
+    if (resumed_instance.is<Process>() &&
         !kernel.controller_->getInterruptsEnabled())
         fmt::println("warning: interrupts are still disabled after page fault");
 
-    return {nullptr, stack_pointer};
+    return {nullptr, resumed_instance.getActiveContext().getStackPointer()};
 }
 
 /******************/
@@ -356,7 +354,7 @@ operations::Continuation2 Signal::action2(Instance& instance,
 
     /* Switch to process and call the handler function. */
     kernel.signal(*proc);
-    return {handler.next, kernel_stack_pointer};
+    return {handler.next, handler.stack_pointer};
 }
 
 operations::Continuation Signal::Epilogue::action(Instance& instance) {
@@ -366,9 +364,12 @@ operations::Continuation Signal::Epilogue::action(Instance& instance) {
 
 operations::Continuation2 Signal::Epilogue::action2(Instance& instance,
                                                     Value*) const {
+    Context& process_ctx = instance.getActiveContext();
+    process_ctx.setStackPointer(process_stack_pointer_);
+
     Kernel& kernel = instance.as<Process>().getKernel();
-    kernel.resume();
-    return {nullptr, process_stack_pointer_};
+    Instance& resumed_instance = kernel.resume();
+    return {nullptr, resumed_instance.getActiveContext().getStackPointer()};
 }
 
 } // namespace runtime

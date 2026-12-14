@@ -71,20 +71,21 @@ ProcessManager::Runner_::action2(Instance& instance,
     if (!kernel.controller_->getInterruptsEnabled())
         fmt::println("warning: interrupts are still disabled after forking");
 
+    std::shared_ptr<Process> proc;
+    if (proc_mgr.getProcess(pid, proc) != Errno::success || !proc) {
+        kernel_stack_pointer[-1] = static_cast<int32_t>(Errno::invalid);
+        return {nullptr, kernel_stack_pointer};
+    }
+
+    kernel.getActiveContext().setStackPointer(kernel_stack_pointer);
+
     Errno result = proc_mgr.runProcess(pid, instance, execve_stack);
     if (result != Errno::success) {
         kernel_stack_pointer[-1] = static_cast<int32_t>(result);
         return {nullptr, kernel_stack_pointer};
     }
 
-    std::shared_ptr<Process> proc;
-    if (proc_mgr.getProcess(pid, proc) != Errno::success)
-        return {nullptr, kernel_stack_pointer};
-
-    /* Returning the process entry together with the kernel stack pointer lets
-     * the run loop save the kernel stack and switch to the process context at
-     * the same continuation boundary. */
-    return {proc->getEntry(), kernel_stack_pointer};
+    return {proc->getEntry(), proc->getActiveContext().getStackPointer()};
 }
 
 Errno ProcessManager::cloneProcess(uint32_t pid, uint32_t& clone_pid) {
@@ -142,9 +143,14 @@ ProcessManager::Resumer_::action2(Instance& instance,
         } else {
             Value* proc_stack_pointer = proc_ctx.getStackPointer();
             proc_stack_pointer[0] = retval;
-            proc_ctx.setStackPointer(proc_stack_pointer + 1);
+            Value* resumed_stack_pointer = proc_stack_pointer + 1;
+            proc_ctx.setStackPointer(resumed_stack_pointer);
             proc_ctx.setRunState(Context::RunState::running);
+
+            stack_pointer[0] = static_cast<int32_t>(Errno::success);
+            kernel.getActiveContext().setStackPointer(stack_pointer + 1);
             kernel.switchToInstance(*proc);
+            return {nullptr, resumed_stack_pointer};
         }
     }
 
