@@ -185,6 +185,90 @@ TEST(AbiProcessSwitch, RunsChildInItsOwnContext) {
     EXPECT_EQ(42, *alive);
 }
 
+TEST(AbiProcessSwitch, ResumesClonedProcesses) {
+    const std::string path =
+        std::string(WASP_TEST_PROGRAM_DIR) + "/abi_process_resume.wasm";
+
+    Expected<std::shared_ptr<runtime::Kernel>> kernel =
+        runtime::Kernel::create(path);
+    ASSERT_TRUE(kernel) << kernel.error().toString();
+
+    std::vector<std::uint8_t> child_bytes =
+        readProgram("abi_process_resume_child.wasm");
+    ASSERT_FALSE(child_bytes.empty());
+
+    runtime::ProcessManager& manager = (*kernel)->getProcessManager();
+    std::uint32_t parent_pid = 0;
+    std::span<const std::uint8_t> child_span(child_bytes);
+
+    EXPECT_EQ(Errno::success,
+              manager.createProcess(**kernel, child_span, parent_pid));
+
+    Expected<void> started = (*kernel)->call(
+        "abi_start_parent", static_cast<std::int32_t>(parent_pid));
+    ASSERT_TRUE(started) << started.error().toString();
+
+    std::shared_ptr<runtime::Process> parent;
+    ASSERT_EQ(Errno::success, manager.getProcess(parent_pid, parent));
+    ASSERT_NE(nullptr, parent);
+
+    auto load = [](runtime::Process& process, std::uint32_t addr) {
+        std::uint32_t value = 0;
+        EXPECT_TRUE(process.getGlobalState().getMemory().load(addr, value));
+        return value;
+    };
+
+    EXPECT_EQ(0x50415245u, load(*parent, 0x2000));
+    const std::uint32_t child1_pid = load(*parent, 0x2004);
+    const std::uint32_t child2_pid = load(*parent, 0x2008);
+    EXPECT_EQ(0u, load(*parent, 0x200C));
+    EXPECT_EQ(0u, load(*parent, 0x2010));
+
+    EXPECT_NE(0u, child1_pid);
+    EXPECT_NE(0u, child2_pid);
+    EXPECT_NE(parent_pid, child1_pid);
+    EXPECT_NE(parent_pid, child2_pid);
+    EXPECT_NE(child1_pid, child2_pid);
+
+    std::shared_ptr<runtime::Process> child1;
+    std::shared_ptr<runtime::Process> child2;
+    ASSERT_EQ(Errno::success, manager.getProcess(child1_pid, child1));
+    ASSERT_EQ(Errno::success, manager.getProcess(child2_pid, child2));
+    ASSERT_NE(nullptr, child1);
+    ASSERT_NE(nullptr, child2);
+
+    /* Neither cloned process has run yet. */
+    EXPECT_EQ(0u, load(*child1, 0x2020));
+    EXPECT_EQ(0u, load(*child2, 0x2030));
+
+    Expected<void> resumed1 = (*kernel)->call(
+        "abi_resume_child", static_cast<std::int32_t>(child1_pid));
+    ASSERT_TRUE(resumed1) << resumed1.error().toString();
+
+    EXPECT_EQ(0x4348494Cu, load(*child1, 0x2020));
+    EXPECT_EQ(0u, load(*child1, 0x2024));
+    EXPECT_EQ(0u, load(*child1, 0x2028));
+
+    EXPECT_EQ(0u, load(*child2, 0x2030));
+
+    Expected<void> resumed2 = (*kernel)->call(
+        "abi_resume_child", static_cast<std::int32_t>(child2_pid));
+    ASSERT_TRUE(resumed2) << resumed2.error().toString();
+
+    EXPECT_EQ(0x4348494Cu, load(*child2, 0x2030));
+    EXPECT_EQ(0u, load(*child2, 0x2034));
+    EXPECT_EQ(0u, load(*child2, 0x2038));
+
+    /* Child activity must not disturb the parent or the other child. */
+    EXPECT_EQ(0x50415245u, load(*parent, 0x2000));
+    EXPECT_EQ(child1_pid, load(*parent, 0x2004));
+    EXPECT_EQ(child2_pid, load(*parent, 0x2008));
+    EXPECT_EQ(0u, load(*parent, 0x200C));
+    EXPECT_EQ(0u, load(*parent, 0x2010));
+    EXPECT_EQ(0x4348494Cu, load(*child1, 0x2020));
+    EXPECT_EQ(0u, load(*child1, 0x2024));
+}
+
 TEST(AbiInterrupt, TimerInterruptHandler) {
     runtime::DeviceManager::instance().plugIn(std::make_shared<Timer>());
 

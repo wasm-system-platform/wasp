@@ -229,6 +229,8 @@ abi_programs = {
   'abi_store16': 'abi/programs/store16.c',
   'abi_load64': 'abi/programs/load64.c',
   'abi_load16_u': 'abi/programs/load16u.c',
+  'abi_process_resume': 'abi/programs/process_resume.c',
+  'abi_process_resume_child': 'abi/programs/process_resume_child.c',
 }
 
 abi_cflags = [
