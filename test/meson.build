@@ -227,6 +227,7 @@ abi_programs = {
   'abi_page_fault': 'abi/programs/page_fault.c',
   'abi_page_fault_child': 'abi/programs/page_fault_child.c',
   'abi_store16': 'abi/programs/store16.c',
+  'abi_load64': 'abi/programs/load64.c',
 }
 
 abi_cflags = [

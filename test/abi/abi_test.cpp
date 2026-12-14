@@ -95,6 +95,19 @@ TEST(AbiMmu, HandlesI32Store16VirtualMemory) {
     EXPECT_EQ(0, *result);
 }
 
+TEST(AbiMmu, HandlesI64LoadVirtualMemory) {
+    const std::string path =
+        std::string(WASP_TEST_PROGRAM_DIR) + "/abi_load64.wasm";
+
+    Expected<std::shared_ptr<runtime::Kernel>> kernel =
+        runtime::Kernel::create(path);
+    ASSERT_TRUE(kernel) << kernel.error().toString();
+
+    Expected<std::int32_t> result = (*kernel)->callRet("abi_test", 0, 0);
+    ASSERT_TRUE(result) << result.error().toString();
+    EXPECT_EQ(0, *result);
+}
+
 TEST(AbiI64Store, VirtualMemoryStore) {
     const std::string path =
         std::string(WASP_TEST_PROGRAM_DIR) + "/abi_i64_store.wasm";
