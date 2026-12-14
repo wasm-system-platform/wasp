@@ -94,22 +94,10 @@ Expected<Imports> Process::createImports(Instance& instance) {
     imports.emplace("sys.execve_stack", std::move(sys_execve_stack));
 
     // save/restore
-    std::function<int32_t(Instance & instance, int32_t, int32_t)>
-        env_save_func = [](Instance& instance, uint32_t checkpoint_offset,
-                           uint32_t checkpoint_len) -> int32_t {
-        return static_cast<int32_t>(
-            checkpoint::save(instance, checkpoint_offset, checkpoint_len));
-    };
-    std::function<int32_t(Instance & instance, int32_t, int32_t)>
-        env_restore_func = [](Instance& instance, uint32_t checkpoint_offset,
-                              uint32_t checkpoint_len) -> int32_t {
-        fmt::println("restore");
-        return static_cast<int32_t>(
-            checkpoint::restore(instance, checkpoint_offset, checkpoint_len));
-    };
-
-    Function env_save = Function::createExternal(env_save_func);
-    Function env_restore = Function::createExternal(env_restore_func);
+    Function env_save(std::make_unique<checkpoint::Save>(),
+                      Function::Signature<int32_t(int32_t, int32_t)>{});
+    Function env_restore(std::make_unique<checkpoint::Restore>(),
+                         Function::Signature<int32_t(int32_t, int32_t)>{});
 
     imports.emplace("env.save", std::move(env_save));
     imports.emplace("env.restore", std::move(env_restore));
