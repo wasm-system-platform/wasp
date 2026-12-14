@@ -25,34 +25,40 @@ operations::Continuation2 Interrupt::action2(Instance& instance,
     uint32_t pid = instance.is<Kernel>() ? -1 : instance.as<Process>().getId();
     uint32_t port = static_cast<uint32_t>(stack_pointer[-1].i32);
 
-    interrupt_ctx.setStackPointer(stack_pointer - 1);
+    Value* suspended_stack_pointer = stack_pointer - 1;
+    interrupt_ctx.setStackPointer(suspended_stack_pointer);
 
     Context& kernel_ctx = kernel.getActiveContext();
 
-    stack_pointer = kernel_ctx.getStackPointer();
-    stack_pointer[0] = static_cast<int32_t>(pid);
-    stack_pointer[1] = static_cast<int32_t>(port);
+    Value* kernel_stack_pointer = kernel_ctx.getStackPointer();
+    kernel_stack_pointer[0] = static_cast<int32_t>(pid);
+    kernel_stack_pointer[1] = static_cast<int32_t>(port);
     kernel_ctx.getEpilogues().push(&epilogue_);
 
     controller_.disableInterrupts();
-    return interrupt_handler.enterFrame2(stack_pointer + 2);
+    operations::Continuation2 handler =
+        interrupt_handler.enterFrame2(kernel_stack_pointer + 2);
+    kernel_ctx.setStackPointer(handler.stack_pointer);
+
+    return {handler.next, instance.is<Kernel>() ? handler.stack_pointer
+                                                : suspended_stack_pointer};
 }
 
 operations::Continuation2
 Interrupt::Epilogue::action2(Instance& instance, Value* stack_pointer) const {
     Kernel& kernel = instance.as<Kernel>();
 
-    Function& syscall_handler =
+    Function& interrupt_handler =
         kernel.getGlobalState().getFunction(parent_.handler_idx_);
-    stack_pointer = syscall_handler.leaveFrameVoid(stack_pointer);
-    kernel.getActiveContext().setStackPointer(stack_pointer);
+    Value* kernel_stack_pointer =
+        interrupt_handler.leaveFrameVoid(stack_pointer);
+    kernel.getActiveContext().setStackPointer(kernel_stack_pointer);
 
     parent_.controller_.enableInterrupts();
 
-    Instance& suspended_instance = kernel.resume();
-    stack_pointer = suspended_instance.getActiveContext().getStackPointer();
+    kernel.resume();
 
-    return {nullptr, stack_pointer};
+    return {nullptr, kernel_stack_pointer};
 }
 
 /*******************/
