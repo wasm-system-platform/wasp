@@ -282,6 +282,57 @@ TEST(AbiProcessSwitch, ResumesClonedProcesses) {
     EXPECT_EQ(0u, load(*child1, 0x2024));
 }
 
+TEST(AbiCheckpoint, RestoresSetjmpLongjmpAndSignalState) {
+    const std::string path =
+        std::string(WASP_TEST_PROGRAM_DIR) + "/abi_checkpoint.wasm";
+
+    Expected<std::shared_ptr<runtime::Kernel>> kernel =
+        runtime::Kernel::create(path);
+    ASSERT_TRUE(kernel) << kernel.error().toString();
+
+    std::vector<std::uint8_t> child_bytes =
+        readProgram("abi_checkpoint_child.wasm");
+    ASSERT_FALSE(child_bytes.empty());
+
+    runtime::ProcessManager& manager = (*kernel)->getProcessManager();
+    std::uint32_t pid = 0;
+    std::span<const std::uint8_t> child_span(child_bytes);
+
+    EXPECT_EQ(Errno::success, manager.createProcess(**kernel, child_span, pid));
+
+    Expected<void> started =
+        (*kernel)->call("abi_start_process", static_cast<std::int32_t>(pid));
+    ASSERT_TRUE(started) << started.error().toString();
+
+    std::shared_ptr<runtime::Process> process;
+    ASSERT_EQ(Errno::success, manager.getProcess(pid, process));
+    ASSERT_NE(nullptr, process);
+
+    auto load = [&](std::uint32_t addr) {
+        std::uint32_t value = 0;
+        EXPECT_TRUE(process->getGlobalState().getMemory().load(addr, value));
+        return value;
+    };
+
+    EXPECT_EQ(0u, load(0x100000));
+    EXPECT_EQ(17u, load(0x100004));
+    EXPECT_EQ(46u, load(0x100008));
+    EXPECT_EQ(29u, load(0x10000C));
+    EXPECT_EQ(31u, load(0x100010));
+    EXPECT_EQ(0x1111u, load(0x100014));
+    EXPECT_EQ(32u, load(0x100018));
+    EXPECT_EQ(0x5555u, load(0x10001C));
+    EXPECT_EQ(1u, load(0x100020));
+    EXPECT_EQ(33u, load(0x100024));
+    EXPECT_EQ(0x1111u, load(0x100028));
+    EXPECT_EQ(0xC0DEF00Du, load(0x10002C));
+
+    Expected<std::int32_t> checked = (*kernel)->callRet(
+        "abi_checkpoint_check", static_cast<std::int32_t>(pid), 0);
+    ASSERT_TRUE(checked) << checked.error().toString();
+    EXPECT_EQ(1, *checked);
+}
+
 TEST(AbiSignal, DeliversHandlerAndResumesProcess) {
     const std::string path =
         std::string(WASP_TEST_PROGRAM_DIR) + "/abi_signal.wasm";
