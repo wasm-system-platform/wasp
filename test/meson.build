@@ -239,6 +239,7 @@ abi_programs = {
   'abi_signal_child': 'abi/programs/signal_child.c',
   'abi_checkpoint': 'abi/programs/checkpoint.c',
   'abi_checkpoint_child': 'abi/programs/checkpoint_child.c',
+  'abi_store32': 'abi/programs/store32.c',
 }
 
 abi_cflags = [
