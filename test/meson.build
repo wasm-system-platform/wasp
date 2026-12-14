@@ -234,6 +234,7 @@ abi_programs = {
   'abi_userspace_interrupt': 'abi/programs/userspace_interrupt.c',
   'abi_userspace_interrupt_child':
     'abi/programs/userspace_interrupt_child.c',
+  'abi_load8_s': 'abi/programs/load8s.c',
 }
 
 abi_cflags = [
