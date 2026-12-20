@@ -128,13 +128,22 @@ bool PageTable::translate(uint32_t virt_addr, uint32_t& offset,
     return true;
 }
 
-runtime::Continuation MemoryManagementUnit::fault(runtime::Instance& instance,
-                                                  uint32_t addr,
-                                                  bool is_write) {
+runtime::operations::Continuation
+MemoryManagementUnit::fault(runtime::Instance& instance, uint32_t addr,
+                            bool is_write) {
     runtime::Context& ctxt = instance.getActiveContext();
     ctxt.pushI32(static_cast<int32_t>(addr));
     ctxt.pushI32(is_write);
     return page_fault_.get();
+}
+
+runtime::operations::Continuation2
+MemoryManagementUnit::fault2(runtime::Instance& instance,
+                             runtime::Value* stack_pointer, uint32_t addr,
+                             bool is_write) {
+    stack_pointer[0] = static_cast<int32_t>(addr);
+    stack_pointer[1] = static_cast<int32_t>(is_write);
+    return {page_fault_.get(), stack_pointer + 2};
 }
 
 } // namespace hw::mem

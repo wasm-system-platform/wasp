@@ -1,0 +1,3 @@
+#pragma once
+
+#define WASP_TEST_PROGRAM_DIR "@WASP_TEST_PROGRAM_DIR@"

@@ -3,7 +3,7 @@
 #include "runtime/operations/operations_impl.hpp"
 #include "runtime/operations/operations_variable.hpp"
 
-namespace runtime {
+namespace runtime::operations {
 
 inline Value LocalGet::impl(LocalGet& local_get, Instance& instance) {
     Value out = instance.getActiveContext().getLocal(local_get.local_idx_);
@@ -41,4 +41,4 @@ inline Value LocalTee::impl(LocalTee& local_tee, Instance& instance, Value in) {
     return in;
 };
 
-} // namespace runtime
+} // namespace runtime::operations

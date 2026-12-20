@@ -2,7 +2,7 @@
 #include "runtime/instance.hpp"
 #include "runtime/operations/operations_control_impl.hpp"
 
-namespace runtime {
+namespace runtime::operations {
 
 /**********************/
 /* Control Operations */
@@ -16,53 +16,81 @@ Continuation Unreachable::action(Instance& instance) {
     return trap(instance, "unreachable instruction reached", addr_);
 }
 
+Continuation2 Unreachable::action2(Instance& instance,
+                                   Value* stack_pointer) const {
+    TRACE("[{:3}] {}: unreachable",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance));
+
+    return {trap(instance, "unreachable instruction reached", addr_),
+            stack_pointer};
+}
+
 Continuation Block::action(Instance& instance) {
     return body_->action(instance);
 }
 
-OperationBase::Collector
-Block::collect(const grammar::Block& inst, Operations& targets,
-               std::pmr::polymorphic_allocator<std::byte>& arena) {
-    class Builder : public Block {
-    public:
-        Builder() {}
-    };
-    auto block = arena_new<Builder>(arena);
-    block->next_ = arena_new<Nop>(arena, block->addr_);
-
-    targets.insert(targets.begin(), block->next_);
-
-    return std::make_unique<Collector>(inst.getInstruction(), block, targets);
+Continuation2 Block::action2(Instance& instance, Value* stack_pointer) const {
+    TRACE("[{:3}] {}: block", instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance));
+    return {body_, stack_pointer};
 }
 
-Operation Block::Collector::finish() {
+Collector Block::collect(const grammar::Block& inst, size_t stack_height,
+                         Builder& builder) {
+    class Constructor : public Block {
+    public:
+        Constructor() {}
+    };
+    const size_t result_arity = inst.hasResult() ? 1 : 0;
+
+    auto block = arena_new<Constructor>(builder.getArena());
+    block->result_arity_ = result_arity;
+    block->next_ =
+        builder.createPlaceholder(stack_height + result_arity, result_arity);
+
+    Operations& targets = builder.getTargets();
+    targets.insert(targets.begin(), block->next_);
+
+    return std::make_unique<Collector_>(inst.getInstruction(),
+                                        builder.getFuncTypes(), stack_height,
+                                        result_arity, block, targets);
+}
+
+Operation Block::Collector_::finish() {
     add(block_->as<Block>().next_);
     block_->as<Block>().body_ = do_finish();
     targets_.erase(targets_.begin());
     return block_;
 }
 
-OperationBase::Collector
-Loop::collect(const grammar::Loop& inst, Operations& targets,
-              std::pmr::polymorphic_allocator<std::byte>& arena) {
-    class Builder : public Loop {
+Collector Loop::collect(const grammar::Loop& inst, size_t stack_height,
+                        Builder& builder) {
+    class Constructor : public Loop {
     public:
-        Builder() {}
+        Constructor() {}
     };
-    auto loop = arena_new<Builder>(arena);
-    loop->next_ = arena_new<Nop>(arena, loop->addr_);
+    const size_t result_arity = inst.hasResult() ? 1 : 0;
 
-    Operation start = arena_new<Nop>(arena, loop->addr_);
+    auto loop = arena_new<Constructor>(builder.getArena());
+    loop->result_arity_ = result_arity;
+    loop->next_ =
+        builder.createPlaceholder(stack_height + result_arity, result_arity);
+
+    /* Branches to a loop target use the loop's entry height and no results. */
+    Operation start = builder.createPlaceholder(stack_height, 0);
+    Operations& targets = builder.getTargets();
     targets.insert(targets.begin(), start);
 
-    auto collector =
-        std::make_unique<Collector>(inst.getInstruction(), loop, targets);
+    auto collector = std::make_unique<Collector_>(
+        inst.getInstruction(), builder.getFuncTypes(), stack_height,
+        result_arity, loop, targets);
     collector->add(start);
 
     return collector;
 }
 
-Operation Loop::Collector::finish() {
+Operation Loop::Collector_::finish() {
     add(loop_->as<Loop>().next_);
     loop_->as<Loop>().body_ = do_finish();
     targets_.erase(targets_.begin());
@@ -73,72 +101,11 @@ Continuation Loop::action(Instance& instance) {
     return body_->action(instance);
 }
 
-OperationBase::Collector
-IfThen::collect(const grammar::IfElse& inst, Operations& targets,
-                std::pmr::polymorphic_allocator<std::byte>& arena) {
-    class Builder : public IfThen {
-    public:
-        Builder() {}
-    };
-    auto if_then = arena_new<Builder>(arena);
-    if_then->next_ = arena_new<Nop>(arena, if_then->addr_);
-
-    targets.insert(targets.begin(), if_then->next_);
-
-    return std::make_unique<Collector>(inst.getThenExpr().getInstructions(),
-                                       if_then, targets);
-}
-
-Operation IfThen::Collector::finish() {
-    add(if_then_->as<IfThen>().next_);
-    if_then_->as<IfThen>().then_ = do_finish();
-    targets_.erase(targets_.begin());
-    return if_then_;
-}
-
-Continuation IfThen::action(Instance& instance) {
-    int32_t cond = instance.getActiveContext().pop().i32;
-    return impl(*this, instance, next_, cond);
-}
-
-std::array<OperationBase::Collector, 2>
-IfElse::collect(const grammar::IfElse& inst, Operations& targets,
-                std::pmr::polymorphic_allocator<std::byte>& arena) {
-    class Builder : public IfElse {
-    public:
-        Builder() {}
-    };
-    auto if_else = arena_new<Builder>(arena);
-    if_else->next_ = arena_new<Nop>(arena, if_else->addr_);
-
-    targets.insert(targets.begin(), if_else->next_);
-
-    return {std::make_unique<ThenCollector>(
-                inst.getThenExpr().getInstructions(), if_else, targets),
-            std::make_unique<ElseCollector>(
-                inst.getElseExpr().getInstructions(), if_else)};
-}
-
-Operation IfElse::ThenCollector::finish() {
-    add(if_else_->as<IfElse>().next_);
-    if_else_->as<IfElse>().then_ = do_finish();
-    targets_.erase(targets_.begin());
-    return if_else_;
-}
-
-Operation IfElse::ElseCollector::finish() {
-    add(if_else_->as<IfElse>().next_);
-    if_else_->as<IfElse>().else_ = do_finish();
-    return nullptr;
-}
-
-Continuation IfElse::action(Instance& instance) {
-    Value cond = instance.getActiveContext().getStack().pop();
-    return impl(*this, instance, cond);
-}
-
-Branch::Branch(const grammar::Branch& branch, Operations& targets) {
+Branch::Branch(const grammar::Branch& branch, Operations& targets,
+               size_t stack_height) {
     next_ = targets[branch.getLabelIdx()];
+    if (next_->is<Builder::Placeholder>())
+        next_->as<Builder::Placeholder>().addBranch(this, stack_height);
 }
 
 Continuation Branch::action(Instance& instance) {
@@ -147,18 +114,63 @@ Continuation Branch::action(Instance& instance) {
     return next_;
 }
 
-BranchIf::BranchIf(const grammar::BranchIf& br_if, Operations& targets)
+Continuation2 Branch::action2(Instance& instance, Value* stack_pointer) const {
+    TRACE("[{:3}] {}: br --> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance),
+          next_ ? next_->getFormattedAddress(instance) : "end");
+
+    if (next_ && next_->is<Builder::Placeholder>())
+        stack_pointer =
+            next_->as<Builder::Placeholder>().normalize(stack_pointer, this);
+
+    return {next_, stack_pointer};
+}
+
+BranchIf::BranchIf(const grammar::BranchIf& br_if, Operations& targets,
+                   size_t stack_height)
     : TaggedOperation<BranchIf>(br_if.getAddress()),
-      target_(targets[br_if.getLabelIdx()]) {}
+      target_(targets[br_if.getLabelIdx()]) {
+    if (target_->is<Builder::Placeholder>())
+        target_->as<Builder::Placeholder>().addBranch(
+            this, stack_height > 0 ? stack_height - 1 : 0);
+}
 
 Continuation BranchIf::action(Instance& instance) {
     Value cond = instance.getActiveContext().pop();
     return BranchIf::impl(*this, instance, next_, cond);
 }
 
+Continuation2 BranchIf::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    TRACE_VERBOSE("[{:3}] {}: br_if {}: ({}, *) -> ()",
+                  instance.getActiveContext().getEpilogues().size(),
+                  instance.getGlobalState().getDebugInfo().getFormattedLocation(
+                      this->addr_),
+                  target_->getFormattedAddress(instance),
+                  stack_pointer[-1].i32);
+
+    if (stack_pointer[-1].i32) {
+        Value* target_stack_pointer = stack_pointer - 1;
+        if (target_->is<Builder::Placeholder>())
+            target_stack_pointer =
+                target_->as<Builder::Placeholder>().normalize(
+                    target_stack_pointer, this);
+        return {target_, target_stack_pointer};
+    }
+
+    return {next_, stack_pointer - 1};
+}
+
 BranchTable::BranchTable(const grammar::BranchTable& br_table,
-                         Operations& containers)
-    : label_indices_(br_table.getLabelIndices()), targets_(containers) {}
+                         Operations& containers, size_t stack_height)
+    : label_indices_(br_table.getLabelIndices()), targets_(containers) {
+    for (Operation target : targets_) {
+        if (target->is<Builder::Placeholder>())
+            target->as<Builder::Placeholder>().addBranch(
+                this, stack_height > 0 ? stack_height - 1 : 0);
+    }
+}
 
 Continuation BranchTable::action(Instance& instance) {
     uint32_t idx = static_cast<uint32_t>(instance.getActiveContext().pop().i32);
@@ -173,12 +185,42 @@ Continuation BranchTable::action(Instance& instance) {
     return target;
 }
 
-Call::Call(const grammar::Call& call)
-    : Call(call.getFuncIdx(), call.getAddress()) {}
-Call::Call(uint32_t func_idx, size_t addr)
-    : TaggedOperation<Call>(addr), func_idx_(func_idx),
-      epilogue_(func_idx, addr) {
-    next_ = &epilogue_;
+Continuation2 BranchTable::action2(Instance& instance,
+                                   Value* stack_pointer) const {
+    uint32_t idx = static_cast<uint32_t>(stack_pointer[-1].i32);
+    if (idx >= label_indices_.size())
+        idx = static_cast<uint32_t>(label_indices_.size()) - 1;
+
+    const uint32_t label_idx = label_indices_[idx];
+    const Operation target = targets_[label_idx];
+
+    TRACE("[{:3}] {}: br_table {} --> {}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), label_idx,
+          target ? target->getFormattedAddress(instance) : "end");
+
+    Value* target_stack_pointer = stack_pointer - 1;
+    if (target->is<Builder::Placeholder>())
+        target_stack_pointer = target->as<Builder::Placeholder>().normalize(
+            target_stack_pointer, this);
+
+    return {target, target_stack_pointer};
+}
+
+Call::Call(const grammar::Call& call, const grammar::FunctionType& func_type)
+    : Call(call.getFuncIdx(), call.getAddress(),
+           func_type.getResultTypes().getValueTypes().empty()) {
+    stack_effect_ = func_type.getStackEffect();
+}
+Call::Call(uint32_t func_idx, size_t addr, bool is_void)
+    : TaggedOperation<Call>(addr), func_idx_(func_idx), stack_effect_(0),
+      epilogue_(Epilogue_<false>(func_idx, addr)) {
+    if (is_void) {
+        epilogue_ = Epilogue_<true>(func_idx, addr);
+        next_ = &std::get<Epilogue_<true>>(epilogue_);
+    } else {
+        next_ = &std::get<Epilogue_<false>>(epilogue_);
+    }
 }
 
 Continuation Call::action(Instance& instance) {
@@ -193,90 +235,17 @@ Continuation Call::action(Instance& instance) {
     return func.enterFrame(instance.getActiveContext());
 }
 
-Call::Epilogue::Epilogue(uint32_t func_idx, size_t addr)
-    : TaggedOperation<Epilogue>(addr), func_idx_(func_idx) {}
+Continuation2 Call::action2(Instance& instance, Value* stack_pointer) const {
+    Context& context = instance.getActiveContext();
 
-Continuation Call::Epilogue::action(Instance& instance) {
-    TRACE("[{:3}] {}: ret {}",
+    TRACE("[{:3}] {}: call {}",
           instance.getActiveContext().getEpilogues().size(),
           instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
           func_idx_);
 
     Function& func = instance.getGlobalState().getFunction(func_idx_);
-    func.leaveFrame(instance.getActiveContext());
-    return next_;
-}
-
-CallIndirect::CallIndirect(const grammar::CallIndirect& call_indirect,
-                           const std::vector<FunctionType>& func_types)
-    : TaggedOperation<CallIndirect>(call_indirect.getAddress()),
-      signature_(func_types[call_indirect.getTypeIdx()].getSignature()),
-      epilogue_(*this) {
-    assert(call_indirect.getTableIdx() == 0);
-}
-
-CallIndirect::CallIndirect(size_t signature)
-    : signature_(signature), epilogue_(*this) {}
-
-Continuation CallIndirect::action(Instance& instance) {
-    Context& context = instance.getActiveContext();
-
-    uint32_t element_idx = static_cast<uint32_t>(context.pop().i32);
-
-    std::vector<Function>& functions = instance.getGlobalState().getFunctions();
-    std::vector<uint32_t>& indirections =
-        instance.getGlobalState().getIndirections();
-
-    if (element_idx >= indirections.size()) {
-        return trap(
-            instance,
-            fmt::format("call_indirect index '{}' out of bounds", element_idx),
-            addr_);
-    }
-
-    if (functions.size() < indirections[element_idx]) {
-        return trap(instance,
-                    fmt::format("call_indirect index '{}' out of bounds",
-                                indirections[element_idx]),
-                    addr_);
-    }
-
-    uint32_t func_idx = indirections[element_idx];
-    Function& func = functions[func_idx];
-    if (signature_ != func.getSignature())
-        return trap(instance,
-                    fmt::format("call_indirect type mismatch: expected '{}' "
-                                "but found '{}' at element {}",
-
-                                func.getFormattedType(), signature_,
-                                element_idx),
-                    addr_);
-
-    Context& ctxt = instance.getActiveContext();
-
-    ctxt.getEpilogues().push(&epilogue_);
-    ctxt.pushIndirectCall(func_idx);
-
-    TRACE("[{:3}] {}: call_indirect: (element_idx={}) -> ()",
-          instance.getActiveContext().getEpilogues().size(),
-          instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_),
-          element_idx);
-
-    return func.enterFrame(context);
-}
-
-Continuation CallIndirect::Epilogue::action(Instance& instance) {
-    TRACE("[{:3}] {}: ret", instance.getActiveContext().getEpilogues().size(),
-          instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_));
-
-    Context& ctxt = instance.getActiveContext();
-
-    std::vector<Function>& functions = instance.getGlobalState().getFunctions();
-    uint32_t func_idx = ctxt.popIndirectCall();
-    Function& func = functions[func_idx];
-
-    func.leaveFrame(instance.getActiveContext());
-    return parent_.next_;
+    context.getEpilogues().push(next_);
+    return func.enterFrame2(stack_pointer);
 }
 
 Continuation Return::action(Instance&) {
@@ -284,4 +253,11 @@ Continuation Return::action(Instance&) {
     return nullptr;
 }
 
-} // namespace runtime
+Continuation2 Return::action2(Instance& instance, Value* stack_pointer) const {
+    TRACE("[{:3}] {}: return",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance));
+    return {nullptr, stack_pointer};
+}
+
+} // namespace runtime::operations

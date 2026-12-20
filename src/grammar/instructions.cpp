@@ -705,6 +705,7 @@ IfElse::parse(ByteCursor& in, size_t addr, size_t code_start,
     Expected<BlockType> block_type_exp = BlockType::parse(in);
     if (!block_type_exp)
         return Unexpected(PROPAGATE(block_type_exp));
+    bool has_result = block_type_exp->hasResult();
 
     Expected<Expression> then_expr_exp =
         Expression::parse(in, code_start, arena);
@@ -713,7 +714,7 @@ IfElse::parse(ByteCursor& in, size_t addr, size_t code_start,
 
     Expression& then_expr = *then_expr_exp;
     if (then_expr.getTerminator()->is<End>())
-        return IfElse(std::move(*then_expr_exp), addr);
+        return IfElse(std::move(*then_expr_exp), has_result, addr);
 
     assert(then_expr.getTerminator()->is<Else>());
 
@@ -722,7 +723,8 @@ IfElse::parse(ByteCursor& in, size_t addr, size_t code_start,
     if (!else_expr_exp)
         return Unexpected(PROPAGATE(else_expr_exp));
 
-    return IfElse(std::move(then_expr), std::move(*else_expr_exp), addr);
+    return IfElse(std::move(then_expr), std::move(*else_expr_exp), has_result,
+                  addr);
 }
 
 std::string IfElse::toString() const {

@@ -17,7 +17,7 @@ class Instance : public std::enable_shared_from_this<Instance> {
 public:
     struct Export {
         uint32_t func_idx;
-        FunctionType func_type;
+        grammar::FunctionType func_type;
         size_t signature;
     };
     using Exports = std::unordered_map<std::string, Export>;
@@ -67,12 +67,9 @@ protected:
              const grammar::Module& module);
 
 private:
-    Expected<void> call(const std::string& name, const FunctionType& func_type);
+    Expected<void> do_call(const std::string& name, size_t signature);
 
-    void invoke(uint32_t func_idx);
-    void invokeIndirect(uint32_t element_idx, size_t signature);
-
-    virtual void run(OperationBase& entry);
+    virtual void run(operations::OperationBase& entry);
 
     virtual TypeId type() const { return nullptr; }
 

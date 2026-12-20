@@ -78,10 +78,10 @@ Expected<Imports> Process::createImports(Instance& instance) {
 
     auto sys_call_op = std::make_unique<SysCall>(sys_call_handler.func_idx);
 
-    Function sys_call(std::move(sys_call_op), 7,
-                      {int32_t(0), int32_t(0), int32_t(0), int32_t(0),
-                       int32_t(0), int32_t(0), int32_t(0)},
-                      FunctionType::ProducerI32x7().getSignature());
+    Function sys_call(
+        std::move(sys_call_op),
+        Function::Signature<int32_t(int32_t, int32_t, int32_t, int32_t, int32_t,
+                                    int32_t, int32_t)>{});
 
     std::function<int32_t(Instance&)> sys_execve_stack_func =
         [](Instance& instance) -> int32_t {
@@ -94,22 +94,10 @@ Expected<Imports> Process::createImports(Instance& instance) {
     imports.emplace("sys.execve_stack", std::move(sys_execve_stack));
 
     // save/restore
-    std::function<int32_t(Instance & instance, int32_t, int32_t)>
-        env_save_func = [](Instance& instance, uint32_t checkpoint_offset,
-                           uint32_t checkpoint_len) -> int32_t {
-        return static_cast<int32_t>(
-            checkpoint::save(instance, checkpoint_offset, checkpoint_len));
-    };
-    std::function<int32_t(Instance & instance, int32_t, int32_t)>
-        env_restore_func = [](Instance& instance, uint32_t checkpoint_offset,
-                              uint32_t checkpoint_len) -> int32_t {
-        fmt::println("restore");
-        return static_cast<int32_t>(
-            checkpoint::restore(instance, checkpoint_offset, checkpoint_len));
-    };
-
-    Function env_save = Function::createExternal(env_save_func);
-    Function env_restore = Function::createExternal(env_restore_func);
+    Function env_save(std::make_unique<checkpoint::Save>(),
+                      Function::Signature<int32_t(int32_t, int32_t)>{});
+    Function env_restore(std::make_unique<checkpoint::Restore>(),
+                         Function::Signature<int32_t(int32_t, int32_t)>{});
 
     imports.emplace("env.save", std::move(env_save));
     imports.emplace("env.restore", std::move(env_restore));
@@ -121,17 +109,13 @@ Expected<void> Process::validateExports() {
     auto it = exports_->find("_start");
     if (it != exports_->end()) {
         Export& start = it->second;
-        size_t start_sig = FunctionType::Empty().getSignature();
+        constexpr auto start_sig = Function::Signature<void()>{};
 
         if (start_sig == start.signature) {
-            entry_ = std::make_unique<Call>(start.func_idx, UINT32_MAX);
+            entry_ = std::make_unique<operations::Call>(start.func_idx,
+                                                        UINT32_MAX, true);
         } else {
-            return Unexpected(
-                ERROR(fmt::format("warning: _start has a wrong signature; "
-                                  "expected signature '{}' but found '{}'",
-                                  FunctionType::ConsumerI32x2().toString(),
-                                  start.func_type.toString())
-                          .c_str()));
+            return Unexpected(ERROR("warning: _start has a wrong signature"));
         }
     }
 

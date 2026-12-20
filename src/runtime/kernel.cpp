@@ -1,4 +1,5 @@
 #include <iostream>
+#include <string_view>
 #include <utility>
 
 #include "host/arch.hpp"
@@ -8,6 +9,52 @@
 #include "runtime/kernel.hpp"
 
 namespace runtime {
+
+namespace {
+
+class ContextSwitch : public operations::OperationBase {
+public:
+    operations::Continuation action(Instance& instance) override {
+        assert(false && "Use of deprecated Function!");
+        return nullptr;
+    }
+
+    operations::Continuation2 action2(Instance& instance,
+                                      Value* stack_pointer) const override {
+        const uint32_t next_id = static_cast<uint32_t>(stack_pointer[-1].i32);
+        Context& old_context = instance.getActiveContext();
+
+        ContextManager& mgr = ContextManager::instance();
+        Errno result = mgr.switchContext(instance, next_id);
+        if (result != Errno::success) {
+            stack_pointer[0] = static_cast<int32_t>(result);
+            return {nullptr, stack_pointer + 1};
+        }
+
+        stack_pointer[0] = static_cast<int32_t>(Errno::success);
+        old_context.setStackPointer(stack_pointer + 1);
+
+        Context& new_context = instance.getActiveContext();
+        return {nullptr, new_context.getStackPointer()};
+    }
+};
+
+uint32_t findFunctionImportIndex(const grammar::Module& module,
+                                 std::string_view module_name,
+                                 std::string_view function_name) {
+    uint32_t index = 0;
+    for (const grammar::FunctionImport& import :
+         module.getImportSection().getFunctionImports()) {
+        if (import.getModule().value() == module_name &&
+            import.getName().value() == function_name)
+            return index;
+        ++index;
+    }
+
+    return UINT32_MAX;
+}
+
+} // namespace
 
 Expected<std::shared_ptr<Kernel>>
 Kernel::create(const std::string& kernel_path) {
@@ -60,6 +107,11 @@ Kernel::create(const std::string& kernel_path) {
     };
     std::shared_ptr<Kernel> kernel = std::make_shared<Builder>(
         std::move(*global_state_exp), *exports_exp, *module_exp);
+
+    kernel->process_run_idx_ =
+        findFunctionImportIndex(*module_exp, "process", "run");
+    kernel->process_resume_idx_ =
+        findFunctionImportIndex(*module_exp, "process", "resume");
 
     // check if all handlers are there (interrupt, syscall, page fault)
     Expected<void> result = kernel->validateExports();
@@ -217,16 +269,11 @@ Expected<Imports> Kernel::createImports() {
         return std::to_underlying(mgr.destroyContext(cid)); */
         return static_cast<int32_t>(Errno::success);
     };
-    std::function<int32_t(Instance&, int32_t)> context_switch_func =
-        [](Instance& instance, uint32_t next_id) -> int32_t {
-        ContextManager& mgr = ContextManager::instance();
-        return static_cast<int32_t>(mgr.switchContext(instance, next_id));
-    };
-
     Function context_get = Function::createExternal(context_get_func);
     Function context_create = Function::createExternal(context_create_func);
     Function context_destroy = Function::createExternal(context_destroy_func);
-    Function context_switch = Function::createExternal(context_switch_func);
+    Function context_switch(std::make_unique<ContextSwitch>(),
+                            Function::Signature<int32_t(int32_t)>{});
 
     imports.emplace("context.get", std::move(context_get));
     imports.emplace("context.create", std::move(context_create));
@@ -261,16 +308,6 @@ Expected<Imports> Kernel::createImports() {
         ProcessManager& proc_mgr = *instance.as<Kernel>().proccess_manager_;
         return std::to_underlying(proc_mgr.destroyProcess(pid));
     };
-    std::function<int32_t(Instance&, int32_t, int32_t)> process_run_func =
-        [](Instance& instance, uint32_t pid, uint32_t execve_stack) -> int32_t {
-        if (!instance.as<Kernel>().controller_->getInterruptsEnabled())
-            fmt::println(
-                "warning: interrupts are still disabled after forking");
-
-        ProcessManager& proc_mgr = *instance.as<Kernel>().proccess_manager_;
-        return static_cast<int32_t>(
-            proc_mgr.runProcess(pid, instance, execve_stack));
-    };
     std::function<int32_t(Instance&, int32_t)> process_terminate_func =
         [](Instance& instance, uint32_t pid) -> int32_t {
         ProcessManager& proc_mgr = *instance.as<Kernel>().proccess_manager_;
@@ -295,17 +332,6 @@ Expected<Imports> Kernel::createImports() {
 
         ProcessManager& proc_mgr = *instance.as<Kernel>().proccess_manager_;
         return static_cast<int32_t>(proc_mgr.cloneProcess(pid, *child_pid_ptr));
-    };
-    std::function<int32_t(Instance&, int32_t, int32_t)> process_resume_func =
-        [](Instance& instance, uint32_t pid, int32_t retval) -> int32_t {
-        Kernel& kernel = instance.as<Kernel>();
-        if (!kernel.controller_->getInterruptsEnabled())
-            fmt::println(
-                "warning: interrupts are still disabled after forking");
-
-        ProcessManager& proc_mgr = *kernel.proccess_manager_;
-        return static_cast<int32_t>(
-            proc_mgr.resumeProcess(pid, kernel, retval));
     };
     std::function<int32_t(Instance&, int32_t, int32_t, int32_t, int32_t)>
         process_read_memory_func = [](Instance& instance, uint32_t pid,
@@ -334,11 +360,18 @@ Expected<Imports> Kernel::createImports() {
 
     Function process_load = Function::createExternal(process_load_func);
     Function process_destroy = Function::createExternal(process_destroy_func);
-    Function process_run = Function::createExternal(process_run_func);
+    /* Replaced by the ProcessManager-owned Runner_ operation before the
+     * kernel starts executing.  A null placeholder keeps module creation
+     * independent of ProcessManager's construction order. */
+    constexpr auto process_run_signature =
+        Function::Signature<int32_t(int32_t, int32_t)>();
+    Function process_run(static_cast<operations::Operation>(nullptr), 0, 2,
+                         process_run_signature);
     Function process_terminate =
         Function::createExternal(process_terminate_func);
     Function process_clone = Function::createExternal(process_clone_func);
-    Function process_resume = Function::createExternal(process_resume_func);
+    Function process_resume(static_cast<operations::Operation>(nullptr), 0, 2,
+                            process_run_signature);
     Function process_read_memory =
         Function::createExternal(process_read_memory_func);
     Function process_read_memory_cstring =
@@ -346,8 +379,9 @@ Expected<Imports> Kernel::createImports() {
     Function process_write_memory =
         Function::createExternal(process_write_memory_func);
     Function process_signal(
-        std::make_unique<Signal>(), 3, {int32_t(0), int32_t(0), int32_t(0)},
-        FunctionType::I32Producer_I32_I32_I32().getSignature());
+        std::make_unique<Signal>(),
+        Function::Signature<int32_t(int32_t pid, int32_t handler_idx,
+                                    int32_t signum)>());
 
     imports.emplace("process.load", std::move(process_load));
     imports.emplace("process.destroy", std::move(process_destroy));
@@ -474,13 +508,15 @@ Expected<void> Kernel::validateExports() {
 
     const Export& syscall_handler = it->second;
 
-    size_t syscall_handler_sig =
-        std::hash<FunctionType>()(FunctionType::ProducerI32x8());
-    if (syscall_handler.signature != syscall_handler_sig)
+    constexpr auto syscall_handler_signature = Function::Signature<int32_t(
+        int32_t pid, int32_t nr, int32_t arg0, int32_t arg1, int32_t arg2,
+        int32_t arg3, int32_t arg4, int32_t arg5)>();
+
+    if (syscall_handler.signature != syscall_handler_signature)
         return Unexpected(
             ERROR(fmt::format("syscall handler has a wrong signature; "
                               "expected signature '{}' but found '{}'",
-                              FunctionType::ProducerI32x8().toString(),
+                              syscall_handler_signature.value,
                               syscall_handler.func_type.toString())));
 
     it = exports_->find("page_fault_handler");
@@ -488,13 +524,15 @@ Expected<void> Kernel::validateExports() {
         return Unexpected(ERROR("no page fault handler found"));
 
     const Export& page_fault_handler = it->second;
-    size_t page_fault_handler_sig =
-        std::hash<FunctionType>()(FunctionType::ConsumerI32x3());
-    if (page_fault_handler.signature != page_fault_handler_sig)
+
+    constexpr auto page_fault_handler_signature = Function::Signature<void(
+        int32_t pid, int32_t fault_addr, int32_t is_write)>();
+
+    if (page_fault_handler.signature != page_fault_handler_signature)
         return Unexpected(
             ERROR(fmt::format("page fault handler has a wrong signature; "
                               "expected signature '{}' but found '{}'",
-                              FunctionType::ConsumerI32x3().toString(),
+                              page_fault_handler_signature.value,
                               page_fault_handler.func_type.toString())));
 
     return {};
@@ -507,13 +545,14 @@ Expected<void> Kernel::setupInterruptController() {
 
     const Export& interrupt_handler = it->second;
 
-    size_t interrupt_handler_sig =
-        std::hash<FunctionType>()(FunctionType::ConsumerI32x2());
-    if (interrupt_handler.signature != interrupt_handler_sig)
+    constexpr auto interrupt_handler_signature =
+        Function::Signature<void(int32_t pid, int32_t port)>();
+
+    if (interrupt_handler.signature != interrupt_handler_signature)
         return Unexpected(
             ERROR(fmt::format("interrupt handler has a wrong signature; "
                               "expected signature '{}' but found '{}'",
-                              FunctionType::ConsumerI32x2().toString(),
+                              interrupt_handler_signature.value,
                               interrupt_handler.func_type.toString())));
 
     controller_ =
@@ -528,13 +567,14 @@ Expected<void> Kernel::setupMMU() {
 
     const Export& page_fault_handler = it->second;
 
-    size_t page_fault_handler_sig =
-        std::hash<FunctionType>()(FunctionType::ConsumerI32x3());
-    if (page_fault_handler.signature != page_fault_handler_sig)
+    constexpr auto interrupt_handler_signature = Function::Signature<void(
+        int32_t pid, int32_t fault_addr, int32_t is_write)>();
+
+    if (page_fault_handler.signature != interrupt_handler_signature)
         return Unexpected(
             ERROR(fmt::format("page fault handler has a wrong signature; "
                               "expected signature '{}' but found '{}'",
-                              FunctionType::ConsumerI32().toString(),
+                              interrupt_handler_signature.value,
                               page_fault_handler.func_type.toString())));
 
     mmu_ = std::make_unique<MemoryManagementUnit>(getGlobalState().getMemory(),
@@ -553,10 +593,29 @@ Expected<void> Kernel::setupDeviceManager() {
 
 Expected<void> Kernel::setupProcessManager() {
     proccess_manager_ = std::make_unique<ProcessManager>(*this);
+
+    constexpr auto process_operation_signature =
+        Function::Signature<int32_t(int32_t, int32_t)>();
+    std::vector<Function>& functions = getGlobalState().getFunctions();
+
+    if (process_run_idx_ != UINT32_MAX) {
+        assert(process_run_idx_ < functions.size());
+        functions[process_run_idx_] =
+            Function(proccess_manager_->runnerOperation(), 0, 2,
+                     process_operation_signature);
+    }
+
+    if (process_resume_idx_ != UINT32_MAX) {
+        assert(process_resume_idx_ < functions.size());
+        functions[process_resume_idx_] =
+            Function(proccess_manager_->resumerOperation(), 0, 2,
+                     process_operation_signature);
+    }
+
     return {};
 }
 
-void Kernel::run(OperationBase& entry) {
+void Kernel::run(operations::OperationBase& entry) {
     host::Arch& arch = host::Arch::instance();
 
     active_instance_ = this;
@@ -566,23 +625,25 @@ void Kernel::run(OperationBase& entry) {
     getActiveContext().setRunState(Context::RunState::running);
     getActiveContext().getEpilogues().push(nullptr);
 
-    Continuation continuation = entry.action(*this);
-    while (continuation) {
-        // TODO: remove cast
-        continuation =
-            (const_cast<Operation>(continuation))->action(*active_instance_);
+    operations::Continuation2 continuation =
+        entry.action2(*active_instance_,
+                      active_instance_->getActiveContext().getStackPointer());
+    while (continuation.next) {
+        continuation = continuation.next->action2(*active_instance_,
+                                                  continuation.stack_pointer);
 
         // check irq
-        if (!continuation && controller_->getInterruptsEnabled())
+        if (!continuation.next && controller_->getInterruptsEnabled())
             continuation =
-                controller_->next(active_instance_->getActiveContext());
+                controller_->next(active_instance_->getActiveContext(),
+                                  continuation.stack_pointer);
 
         /* Handle host events. */
         arch.tick();
 
         // check for epilogues
-        if (!continuation)
-            continuation =
+        if (!continuation.next)
+            continuation.next =
                 active_instance_->getActiveContext().getEpilogues().pop();
     }
 

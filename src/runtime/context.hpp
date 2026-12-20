@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 
 #include "runtime/operations/operations_control.hpp"
@@ -38,7 +39,7 @@ public:
     }
 
     inline void resize(size_t new_size) { top = new_size; }
-    const Value* data() { return data_.data(); }
+    const Value* data() const { return data_.data(); }
 
     void clear() { top = 0; }
 
@@ -102,35 +103,50 @@ private:
 
 class Epilogues {
 public:
-    void push(Continuation epilogue) { data_[top_++] = epilogue; }
-    const Continuation& pop() { return data_[--top_]; }
-    const Continuation& peek() { return data_[top_ - 1]; }
-    void swap(Continuation& epilogue) { data_[top_ - 1] = epilogue; }
+    void push(operations::Continuation epilogue) { data_[top_++] = epilogue; }
+    const operations::Continuation& pop() { return data_[--top_]; }
+    const operations::Continuation& peek() { return data_[top_ - 1]; }
+    void swap(operations::Continuation& epilogue) {
+        data_[top_ - 1] = epilogue;
+    }
     void shrink(size_t new_size) { top_ = new_size; }
     size_t size() { return top_; }
-    const Continuation* data() const { return data_.data(); }
+    const operations::Continuation* data() const { return data_.data(); }
     void clear() { top_ = 0; }
 
 private:
     size_t top_ = 0;
-    std::array<Continuation, UINT16_MAX> data_;
+    std::array<operations::Continuation, UINT16_MAX> data_;
 };
 
 class Context {
 public:
     enum class RunState { rdy, running, waiting, in_syscall, suspended };
 
-    Context(uint32_t id) : id_(id) {}
+    Context(uint32_t id) : id_(id) {
+        stack_pointer_ = const_cast<Value*>(stack_.data());
+    }
     Context(const Context& other, uint32_t id)
         : id_(id), locals_(other.locals_), stack_(other.stack_),
-          epilogues_(other.epilogues_), run_state_(other.run_state_) {}
+          epilogues_(other.epilogues_), indirect_stack_(other.indirect_stack_),
+          run_state_(other.run_state_) {
+        const std::ptrdiff_t stack_offset =
+            other.stack_pointer_ == nullptr
+                ? 0
+                : other.stack_pointer_ - other.stack_.data();
+        stack_pointer_ = const_cast<Value*>(stack_.data()) + stack_offset;
+    }
 
     inline uint32_t getId() const { return id_; }
 
     size_t size() const { return stack_.size(); }
-    inline void push(Value value) { stack_.push(value); }
-    inline void pushI32(int32_t value) { stack_.push(value); }
-    inline void pushI64(int64_t value) { stack_.push(value); }
+    void push(Value value) { assert(false && "Use of deprecated Function!"); }
+    void pushI32(int32_t value) {
+        assert(false && "Use of deprecated Function!");
+    }
+    void pushI64(int64_t value) {
+        assert(false && "Use of deprecated Function!");
+    }
 
     inline Stack& getStack() { return stack_; }
     inline Value pop() { return stack_.pop(); }
@@ -184,6 +200,12 @@ public:
         return idx;
     }
 
+    void setStackPointer(Value* stack_pointer) {
+        stack_pointer_ = stack_pointer;
+    }
+
+    Value* getStackPointer() const { return stack_pointer_; }
+
     const std::vector<uint32_t>& getInderectStack() const {
         return indirect_stack_;
     }
@@ -194,7 +216,10 @@ private:
     uint32_t id_;
 
     Locals locals_;
+
     Stack stack_;
+    Value* stack_pointer_ = nullptr;
+
     Epilogues epilogues_;
     std::vector<uint32_t> indirect_stack_;
 

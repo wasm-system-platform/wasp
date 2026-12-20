@@ -1,25 +1,45 @@
 #pragma once
 
+#include <bit>
+
 #include "runtime/operations/operations_impl.hpp"
 #include "runtime/operations/operations_numeric.hpp"
 
-namespace runtime {
+namespace runtime::operations {
 
 inline Value I32Const::impl(I32Const& i32_const, Instance& instance) {
     (void)instance;
 
-    Value out = i32_const.i_;
+    Value out = i32_const.value_;
     TRACE_VERBOSE("[{:3}] {}: i32.const {}: () -> ({})",
                   instance.getActiveContext().getEpilogues().size(),
                   instance.getGlobalState().getDebugInfo().getFormattedLocation(
                       i32_const.addr_),
-                  i32_const.i_, i32_const.i_);
+                  i32_const.value_, i32_const.value_);
     return out;
 }
 
 template <int32_t N>
+Continuation2 I32ConstFixed<N>::action2(Instance& instance,
+                                        Value* stack_pointer) const {
+    stack_pointer[0] = N;
+
+    TRACE_VERBOSE("[{:3}] {}: i32.const {}: () -> ({})",
+                  instance.getActiveContext().getEpilogues().size(),
+                  instance.getGlobalState().getDebugInfo().getFormattedLocation(
+                      this->addr_),
+                  N, N);
+
+    return {this->next_, stack_pointer + 1};
+}
+
+template <int32_t N>
 Expected<Continuation> I32ConstFixed<N>::eval(Context& context) const {
-    context.pushI32(N);
+    Stack& stack = context.getStack();
+    Value* stack_pointer = const_cast<Value*>(stack.data()) + stack.size();
+    stack_pointer[0] = N;
+    stack.resize(stack.size() + 1);
+    context.setStackPointer(stack_pointer + 1);
     return this->next_;
 }
 
@@ -141,7 +161,7 @@ inline Value I32ReinterpretF32::impl(I32ReinterpretF32& i32_reinterpret_f32,
     (void)i32_reinterpret_f32;
     (void)instance;
 
-    Value out = static_cast<int32_t>(in.f32);
+    Value out = std::bit_cast<int32_t>(in.f32);
     TRACE_VERBOSE("[{:3}] {}: i32.reinterpret_f32: ({}) -> ({})",
                   instance.getActiveContext().getEpilogues().size(),
                   instance.getGlobalState().getDebugInfo().getFormattedLocation(
@@ -155,7 +175,7 @@ inline Value I64ReinterpretF64::impl(I64ReinterpretF64& i64_reinterpret_f64,
     (void)i64_reinterpret_f64;
     (void)instance;
 
-    Value out = static_cast<int64_t>(in.f64);
+    Value out = std::bit_cast<int64_t>(in.f64);
     TRACE_VERBOSE("[{:3}] {}: i64.reinterpret_f64: ({}) -> ({})",
                   instance.getActiveContext().getEpilogues().size(),
                   instance.getGlobalState().getDebugInfo().getFormattedLocation(
@@ -169,7 +189,7 @@ inline Value F32ReinterpretI32::impl(F32ReinterpretI32& f32_reinterpret_i32,
     (void)f32_reinterpret_i32;
     (void)instance;
 
-    Value out = static_cast<float>(in.i32);
+    Value out = std::bit_cast<float>(in.i32);
     TRACE_VERBOSE("[{:3}] {}: f32.reinterpret_i32: ({}) -> ({})",
                   instance.getActiveContext().getEpilogues().size(),
                   instance.getGlobalState().getDebugInfo().getFormattedLocation(
@@ -198,7 +218,7 @@ inline Value F64ReinterpretI64::impl(F64ReinterpretI64& f64_reinterpret_i64,
     (void)f64_reinterpret_i64;
     (void)instance;
 
-    Value out = static_cast<double>(in.i64);
+    Value out = std::bit_cast<double>(in.i64);
     TRACE_VERBOSE("[{:3}] {}: f64.reinterpret_i64: ({}) -> ({})",
                   instance.getActiveContext().getEpilogues().size(),
                   instance.getGlobalState().getDebugInfo().getFormattedLocation(
@@ -291,4 +311,4 @@ inline Value I64TruncateSaturateF64Signed::impl(
     return out;
 }
 
-} // namespace runtime
+} // namespace runtime::operations

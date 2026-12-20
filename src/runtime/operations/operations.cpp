@@ -7,25 +7,32 @@
 #include "runtime/operations/operations_complex.hpp"
 #include "runtime/operations/operations_complex_impl.hpp"
 #include "runtime/operations/operations_control.hpp"
+#include "runtime/operations/operations_control_impl.hpp"
 #include "runtime/operations/operations_numeric.hpp"
 #include "runtime/operations/operations_numeric_impl.hpp"
 #include "runtime/operations/operations_variable.hpp"
 #include "runtime/operations/operations_variable_impl.hpp"
 #include "runtime/operations/triplets.hpp"
-#include "runtime/optimization.hpp"
 #include "runtime/vm.hpp"
 
-namespace runtime {
+#include "runtime/operations/builder.hpp"
+
+namespace runtime::operations {
 
 using hw::mem::VIRT_MEMORY;
 
+/*
 Operation
 OperationBase::create(const std::vector<grammar::Instruction>& instructions,
-                      const std::vector<FunctionType>& func_types,
-                      Operations& targets,
+                      const std::vector<grammar::FunctionType>& func_types,
+                      std::ptrdiff_t expected_arity, std::size_t num_locals,
                       std::pmr::polymorphic_allocator<std::byte>& arena) {
     std::vector<std::tuple<Collector, size_t>> collectors;
-    collectors.emplace_back(std::make_unique<CollectorBase>(instructions), 0);
+    collectors.emplace_back(std::make_unique<CollectorBase>(
+                                instructions, func_types, 0, expected_arity),
+                            0);
+
+    Operations targets;
 
     while (true) {
         auto& [collector, i] = collectors.back();
@@ -36,14 +43,14 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
 
         for (; i < instructions.size(); i++) {
             if (instructions.size() - i >= 4) {
-                const std::array<grammar::Instruction, 4> inst4 = {
+                const std::array<grammar::Instruction, 4> vec = {
                     instructions[i],
                     instructions[i + 1],
                     instructions[i + 2],
                     instructions[i + 3],
                 };
 
-                Operation next = do_create4(inst4, func_types, targets, arena);
+                Operation next = do_create4(vec, func_types, targets, arena);
                 if (next) {
                     collector->add(next);
                     i += 3;
@@ -69,7 +76,9 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
             if (isNested(inst)) {
                 i++;
 
-                auto new_collectors = createCollectors(inst, targets, arena);
+                auto new_collectors =
+                    createCollectors(inst, collector->getStackHeight(),
+                                     func_types, targets, arena);
 
                 collectors.emplace_back(std::move(new_collectors[0]), 0);
                 if (new_collectors[1])
@@ -79,7 +88,8 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
                 break;
             }
 
-            Operation next = do_create(inst, func_types, targets, arena);
+            Operation next = do_create(inst, func_types, targets, num_locals,
+                                       collector->getStackHeight(), arena);
             collector->add(next);
         }
 
@@ -95,37 +105,56 @@ OperationBase::create(const std::vector<grammar::Instruction>& instructions,
         if (result)
             std::get<0>(collectors.back())->add(result);
     }
-}
+} */
 
 bool OperationBase::isNested(const grammar::Instruction& inst) {
     return inst->is<grammar::Block>() || inst->is<grammar::Loop>() ||
            inst->is<grammar::IfElse>();
 }
 
+/*
 std::array<OperationBase::Collector, 2> OperationBase::createCollectors(
-    const grammar::Instruction& inst, Operations& targets,
+    const grammar::Instruction& inst, size_t stack_height,
+    const std::vector<grammar::FunctionType>& func_types, Operations& targets,
     std::pmr::polymorphic_allocator<std::byte>& arena) {
     if (inst->is<grammar::Block>()) {
-        return {Block::collect(inst->as<grammar::Block>(), targets, arena)};
+        return {Block::collect(inst->as<grammar::Block>(), stack_height,
+                               func_types, targets, arena)};
     } else if (inst->is<grammar::Loop>()) {
-        return {Loop::collect(inst->as<grammar::Loop>(), targets, arena)};
+        return {Loop::collect(inst->as<grammar::Loop>(), stack_height,
+                              func_types, targets, arena)};
     } else if (inst->is<grammar::IfElse>()) {
         const grammar::IfElse& if_else = inst->as<grammar::IfElse>();
 
-        if (if_else.hasElseExpression())
-            return IfElse::collect(if_else, targets, arena);
-        else
-            return {IfThen::collect(if_else, targets, arena)};
+        if (if_else.hasElseExpression()) {
+            if (if_else.hasResult())
+                return IfElse<true>::collect(if_else, stack_height, func_types,
+                                             targets, arena);
+            else
+                return IfElse<false>::collect(if_else, stack_height, func_types,
+                                              targets, arena);
+        } else {
+            if (if_else.hasResult())
+                return {IfThen<true>::collect(if_else, stack_height, func_types,
+                                              targets, arena)};
+            else
+                return {IfThen<false>::collect(if_else, stack_height,
+                                               func_types, targets, arena)};
+        }
     } else {
         assert(false && "Unknown instruction type");
     }
-}
+} */
 
-Operation
-OperationBase::do_create(const grammar::Instruction& inst,
-                         const std::vector<FunctionType>& func_types,
-                         Operations& targets,
-                         std::pmr::polymorphic_allocator<std::byte>& arena) {
+Operation OperationBase::create(const grammar::Instruction& inst,
+                                size_t stack_height, Builder& builder) {
+    const std::vector<grammar::FunctionType>& func_types =
+        builder.getFuncTypes();
+    size_t num_locals = builder.getNumLocals();
+    std::pmr::polymorphic_allocator<std::byte>& arena = builder.getArena();
+
+    std::vector<Operation> targets = builder.getTargets();
+
     uint8_t opcode = inst->getOpcode();
 
     switch (opcode) {
@@ -135,23 +164,35 @@ OperationBase::do_create(const grammar::Instruction& inst,
     case grammar::Nop::OPCODE:
         return arena_new<Nop>(arena, inst->as<grammar::Nop>());
     case grammar::Branch::OPCODE:
-        return arena_new<Branch>(arena, inst->as<grammar::Branch>(), targets);
+        return arena_new<Branch>(arena, inst->as<grammar::Branch>(), targets,
+                                 stack_height);
         break;
     case grammar::BranchIf::OPCODE:
         return arena_new<BranchIf>(arena, inst->as<grammar::BranchIf>(),
-                                   targets);
+                                   targets, stack_height);
         break;
     case grammar::BranchTable::OPCODE:
         return arena_new<BranchTable>(arena, inst->as<grammar::BranchTable>(),
-                                      targets);
+                                      targets, stack_height);
         break;
-    case grammar::Call::OPCODE:
-        return arena_new<Call>(arena, inst->as<grammar::Call>());
-        break;
-    case grammar::CallIndirect::OPCODE:
-        return arena_new<CallIndirect>(arena, inst->as<grammar::CallIndirect>(),
-                                       func_types);
-        break;
+    case grammar::Call::OPCODE: {
+        const grammar::Call& call = inst->as<grammar::Call>();
+        const grammar::FunctionType& func_type =
+            builder.getFunctionType(call.getFuncIdx());
+        return arena_new<Call>(arena, call, func_type);
+    }
+    case grammar::CallIndirect::OPCODE: {
+        const grammar::FunctionType& func_type =
+            func_types[inst->as<grammar::CallIndirect>().getTypeIdx()];
+        bool is_void = func_type.getResultTypes().getValueTypes().empty();
+
+        if (is_void)
+            return arena_new<CallIndirect<true>>(
+                arena, inst->as<grammar::CallIndirect>(), func_type);
+        else
+            return arena_new<CallIndirect<false>>(
+                arena, inst->as<grammar::CallIndirect>(), func_type);
+    }
     case grammar::Return::OPCODE:
         return arena_new<Return>(arena);
         break;
@@ -163,26 +204,16 @@ OperationBase::do_create(const grammar::Instruction& inst,
         return arena_new<Select>(arena);
         break;
     // Variable Instruction
-    case grammar::LocalGet::OPCODE: {
-        auto local_get = inst->as<grammar::LocalGet>();
-        switch (local_get.getIndex()) {
-        case 0:
-            return arena_new<LocalGetConst<0>>(arena, local_get);
-        case 1:
-            return arena_new<LocalGetConst<1>>(arena, local_get);
-        case 2:
-            return arena_new<LocalGetConst<2>>(arena, local_get);
-        case 3:
-            return arena_new<LocalGetConst<3>>(arena, local_get);
-        default:
-            return arena_new<LocalGet>(arena, local_get);
-        }
-    }
+    case grammar::LocalGet::OPCODE:
+        return arena_new<LocalGet>(arena, inst->as<grammar::LocalGet>(),
+                                   num_locals, stack_height);
     case grammar::LocalSet::OPCODE:
-        return arena_new<LocalSet>(arena, inst->as<grammar::LocalSet>());
+        return arena_new<LocalSet>(arena, inst->as<grammar::LocalSet>(),
+                                   num_locals, stack_height);
         break;
     case grammar::LocalTee::OPCODE:
-        return arena_new<LocalTee>(arena, inst->as<grammar::LocalTee>());
+        return arena_new<LocalTee>(arena, inst->as<grammar::LocalTee>(),
+                                   num_locals, stack_height);
         break;
     case grammar::GlobalGet::OPCODE:
         return arena_new<GlobalGet>(arena, inst->as<grammar::GlobalGet>());
@@ -664,67 +695,206 @@ OperationBase::do_create(const grammar::Instruction& inst,
 }
 
 Operation
-OperationBase::do_create4(const std::array<grammar::Instruction, 4>& inst4,
-                          const std::vector<FunctionType>& func_types,
-                          Operations& targets,
-                          std::pmr::polymorphic_allocator<std::byte>& arena) {
-    uint32_t combined_opcode =
-        inst4[0]->getOpcode() << 24 | inst4[1]->getOpcode() << 16 |
-        inst4[2]->getOpcode() << 8 | inst4[3]->getOpcode();
+OperationBase::createFromVec3(const std::array<grammar::Instruction, 3>& vec,
+                              size_t stack_height, Builder& builder) {
+    std::pmr::polymorphic_allocator<std::byte>& arena = builder.getArena();
+    Operations& targets = builder.getTargets();
+
+    uint32_t combined_opcode = vec[0]->getOpcode() << 16 |
+                               vec[1]->getOpcode() << 8 | vec[2]->getOpcode();
 
     switch (combined_opcode) {
-    case LocalAddConstCall::OPCODE:
+    case I32LocalAddConstPush::OPCODE: {
+        const grammar::I32Const& immediate = vec[1]->as<grammar::I32Const>();
+
+        if (immediate.getVal() == 1)
+            return arena_new<I32LocalIncrementPush>(
+                arena, vec[0]->as<grammar::LocalGet>(), builder.getNumLocals(),
+                stack_height);
+
+        return arena_new<I32LocalAddConstPush>(
+            arena, vec[0]->as<grammar::LocalGet>(), immediate,
+            builder.getNumLocals(), stack_height);
+    }
+    case I32LocalSetConstBranch::OPCODE: {
+        Operation operation = arena_new<I32LocalSetConstBranch>(
+            arena, vec[0]->as<grammar::I32Const>(),
+            vec[1]->as<grammar::LocalSet>(), vec[2]->as<grammar::Branch>(),
+            targets, builder.getNumLocals(), stack_height);
+
+        if (operation->getNext()->is<Builder::Placeholder>())
+            operation->getNext()->as<Builder::Placeholder>().addBranch(
+                operation, stack_height);
+
+        return operation;
+    }
+    default:
+        break;
+    }
+
+    return nullptr;
+
+    constexpr size_t TOP_N = 20;
+
+    struct Entry {
+        uint32_t key{};
+        uint64_t count = 0;
+    };
+
+    struct Stats {
+        std::mutex mutex;
+        std::unordered_map<uint32_t, uint64_t> counts;
+        std::array<Entry, TOP_N> top{};
+        size_t topSize = 0;
+        uint64_t total = 0;
+    };
+
+    static Stats stats;
+
+    std::lock_guard lock(stats.mutex);
+
+    ++stats.total;
+    const uint64_t count = ++stats.counts[combined_opcode];
+
+    const auto previous = stats.top;
+    const auto previousSize = stats.topSize;
+
+    auto better = [](const Entry& a, const Entry& b) {
+        if (a.count != b.count)
+            return a.count > b.count;
+        return a.key < b.key;
+    };
+
+    const Entry candidate{combined_opcode, count};
+
+    auto end = stats.top.begin() + stats.topSize;
+
+    auto it = std::find_if(stats.top.begin(), end, [&](const Entry& e) {
+        return e.key == combined_opcode;
+    });
+
+    if (it != end) {
+        it->count = count;
+    } else if (stats.topSize < TOP_N) {
+        stats.top[stats.topSize++] = candidate;
+    } else if (better(candidate, stats.top[TOP_N - 1])) {
+        stats.top[TOP_N - 1] = candidate;
+    }
+
+    std::sort(stats.top.begin(), stats.top.begin() + stats.topSize, better);
+
+    bool changed = previousSize != stats.topSize;
+
+    for (size_t i = 0; i < stats.topSize && !changed; ++i) {
+        if (previous[i].key != stats.top[i].key)
+            changed = true;
+    }
+
+    // Anfangsrauschen unterdrücken
+    if (stats.total < 10'000)
+        return nullptr;
+
+    // Nur bei Änderungen oder alle 100.000 Kombinationen
+    if (!changed && stats.total % 1'000'000 != 0)
+        return nullptr;
+
+    fmt::print(stderr, "\n[Opcode3] Top {} (total: {}, unique: {}):\n", TOP_N,
+               stats.total, stats.counts.size());
+
+    uint64_t topCount = 0;
+
+    for (size_t i = 0; i < stats.topSize; ++i) {
+        const auto& e = stats.top[i];
+        topCount += e.count;
+
+        fmt::print(stderr,
+                   "  #{:2}: [{:02X} {:02X} {:02X}]"
+                   " -> {:>9} ({:6.2f}%)\n",
+                   i + 1, (e.key & 0xff'0000) >> 16, (e.key & 0xff00) >> 8,
+                   e.key & 0xff, e.count, 100.0 * e.count / stats.total);
+    }
+
+    fmt::print(stderr, "  Top {} combined: {:.2f}%\n\n", stats.topSize,
+               100.0 * topCount / stats.total);
+
+    return nullptr;
+}
+
+Operation
+OperationBase::createFromVec4(const std::array<grammar::Instruction, 4>& vec,
+                              size_t stack_height, Builder& builder) {
+    size_t num_locals = builder.getNumLocals();
+    std::pmr::polymorphic_allocator<std::byte>& arena = builder.getArena();
+
+    uint32_t combined_opcode = vec[0]->getOpcode() << 24 |
+                               vec[1]->getOpcode() << 16 |
+                               vec[2]->getOpcode() << 8 | vec[3]->getOpcode();
+
+    switch (combined_opcode) {
+    case LocalAddConstCall::OPCODE: {
+        const grammar::Call& call = vec[3]->as<grammar::Call>();
+        const grammar::FunctionType& func_type =
+            builder.getFunctionType(call.getFuncIdx());
         return arena_new<LocalAddConstCall>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(), inst4[3]->as<grammar::Call>());
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), call, num_locals, stack_height,
+            func_type.getStackEffect(),
+            func_type.getResultTypes().getValueTypes().empty());
+    }
     case I32LocalAddConst::OPCODE:
-        if (inst4[0]->as<grammar::LocalGet>().getIndex() ==
-            inst4[3]->as<grammar::LocalSet>().getIndex())
+        if (vec[0]->as<grammar::LocalGet>().getIndex() ==
+            vec[3]->as<grammar::LocalSet>().getIndex())
             return arena_new<I32LocalAddConst>(
-                arena, inst4[0]->as<grammar::LocalGet>(),
-                inst4[1]->as<grammar::I32Const>());
+                arena, vec[0]->as<grammar::LocalGet>(),
+                vec[1]->as<grammar::I32Const>(), num_locals, stack_height);
 
         return arena_new<I32LocalAddConstSet>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(),
-            inst4[3]->as<grammar::LocalSet>());
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalSet>(),
+            num_locals, stack_height);
     case I32LocalAddConstTee::OPCODE:
-        if (inst4[0]->as<grammar::LocalGet>().getIndex() ==
-            inst4[3]->as<grammar::LocalTee>().getIndex())
+        if (vec[0]->as<grammar::LocalGet>().getIndex() ==
+            vec[3]->as<grammar::LocalTee>().getIndex())
             return arena_new<I32LocalAddConstTee>(
-                arena, inst4[0]->as<grammar::LocalGet>(),
-                inst4[1]->as<grammar::I32Const>());
+                arena, vec[0]->as<grammar::LocalGet>(),
+                vec[1]->as<grammar::I32Const>(), num_locals, stack_height);
 
         return arena_new<I32LocalAddConstTeeTo>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(),
-            inst4[3]->as<grammar::LocalTee>());
-    case LocalSubConstCall::OPCODE:
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalTee>(),
+            num_locals, stack_height);
+    case LocalSubConstCall::OPCODE: {
+        const grammar::Call& call = vec[3]->as<grammar::Call>();
+        const grammar::FunctionType& func_type =
+            builder.getFunctionType(call.getFuncIdx());
         return arena_new<LocalSubConstCall>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(), inst4[3]->as<grammar::Call>());
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), call, num_locals, stack_height,
+            func_type.getStackEffect(),
+            func_type.getResultTypes().getValueTypes().empty());
+    }
     case I32LocalSubConst::OPCODE:
-        if (inst4[0]->as<grammar::LocalGet>().getIndex() ==
-            inst4[3]->as<grammar::LocalSet>().getIndex())
+        if (vec[0]->as<grammar::LocalGet>().getIndex() ==
+            vec[3]->as<grammar::LocalSet>().getIndex())
             return arena_new<I32LocalSubConst>(
-                arena, inst4[0]->as<grammar::LocalGet>(),
-                inst4[1]->as<grammar::I32Const>());
+                arena, vec[0]->as<grammar::LocalGet>(),
+                vec[1]->as<grammar::I32Const>(), num_locals, stack_height);
 
         return arena_new<I32LocalSubConstSet>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(),
-            inst4[3]->as<grammar::LocalSet>());
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalSet>(),
+            num_locals, stack_height);
     case I32LocalSubConstTee::OPCODE:
-        if (inst4[0]->as<grammar::LocalGet>().getIndex() ==
-            inst4[3]->as<grammar::LocalTee>().getIndex())
+        if (vec[0]->as<grammar::LocalGet>().getIndex() ==
+            vec[3]->as<grammar::LocalTee>().getIndex())
             return arena_new<I32LocalSubConstTee>(
-                arena, inst4[0]->as<grammar::LocalGet>(),
-                inst4[1]->as<grammar::I32Const>());
+                arena, vec[0]->as<grammar::LocalGet>(),
+                vec[1]->as<grammar::I32Const>(), num_locals, stack_height);
 
         return arena_new<I32LocalSubConstTeeTo>(
-            arena, inst4[0]->as<grammar::LocalGet>(),
-            inst4[1]->as<grammar::I32Const>(),
-            inst4[3]->as<grammar::LocalTee>());
+            arena, vec[0]->as<grammar::LocalGet>(),
+            vec[1]->as<grammar::I32Const>(), vec[3]->as<grammar::LocalTee>(),
+            num_locals, stack_height);
     }
 
     return nullptr;
@@ -816,111 +986,6 @@ OperationBase::do_create4(const std::array<grammar::Instruction, 4>& inst4,
     return nullptr;
 }
 
-Operation
-OperationBase::do_create3(const std::array<grammar::Instruction, 3>& inst3,
-                          const std::vector<FunctionType>& func_types,
-                          Operations& targets,
-                          std::pmr::polymorphic_allocator<std::byte>& arena) {
-    uint32_t combined_opcode = inst3[0]->getOpcode() << 16 |
-                               inst3[1]->getOpcode() << 8 |
-                               inst3[2]->getOpcode();
-
-    /* switch (combined_opcode) {
-        case I32LocalSetConstBranch::OPCODE:
-            return arena_new<I32LocalSetConstBranch>(
-                arena, inst3[0]->as<grammar::I32Const>(),
-                inst3[1]->as<grammar::LocalSet>(),
-    inst3[2]->as<grammar::Branch>(), targets);
-    } */
-
-    return nullptr;
-
-    constexpr size_t TOP_N = 20;
-
-    struct Entry {
-        uint32_t key{};
-        uint64_t count = 0;
-    };
-
-    struct Stats {
-        std::mutex mutex;
-        std::unordered_map<uint32_t, uint64_t> counts;
-        std::array<Entry, TOP_N> top{};
-        size_t topSize = 0;
-        uint64_t total = 0;
-    };
-
-    static Stats stats;
-
-    std::lock_guard lock(stats.mutex);
-
-    ++stats.total;
-    const uint64_t count = ++stats.counts[combined_opcode];
-
-    const auto previous = stats.top;
-    const auto previousSize = stats.topSize;
-
-    auto better = [](const Entry& a, const Entry& b) {
-        if (a.count != b.count)
-            return a.count > b.count;
-        return a.key < b.key;
-    };
-
-    const Entry candidate{combined_opcode, count};
-
-    auto end = stats.top.begin() + stats.topSize;
-
-    auto it = std::find_if(stats.top.begin(), end, [&](const Entry& e) {
-        return e.key == combined_opcode;
-    });
-
-    if (it != end) {
-        it->count = count;
-    } else if (stats.topSize < TOP_N) {
-        stats.top[stats.topSize++] = candidate;
-    } else if (better(candidate, stats.top[TOP_N - 1])) {
-        stats.top[TOP_N - 1] = candidate;
-    }
-
-    std::sort(stats.top.begin(), stats.top.begin() + stats.topSize, better);
-
-    bool changed = previousSize != stats.topSize;
-
-    for (size_t i = 0; i < stats.topSize && !changed; ++i) {
-        if (previous[i].key != stats.top[i].key)
-            changed = true;
-    }
-
-    // Anfangsrauschen unterdrücken
-    if (stats.total < 10'000)
-        return nullptr;
-
-    // Nur bei Änderungen oder alle 100.000 Kombinationen
-    if (!changed && stats.total % 1'000'000 != 0)
-        return nullptr;
-
-    fmt::print(stderr, "\n[Opcode3] Top {} (total: {}, unique: {}):\n", TOP_N,
-               stats.total, stats.counts.size());
-
-    uint64_t topCount = 0;
-
-    for (size_t i = 0; i < stats.topSize; ++i) {
-        const auto& e = stats.top[i];
-        topCount += e.count;
-
-        fmt::print(stderr,
-                   "  #{:2}: [{:02X} {:02X} {:02X}]"
-                   " -> {:>9} ({:6.2f}%)\n",
-                   i + 1, (e.key & 0xff'0000) >> 16, (e.key & 0xff00) >> 8,
-                   e.key & 0xff, e.count, 100.0 * e.count / stats.total);
-    }
-
-    fmt::print(stderr, "  Top {} combined: {:.2f}%\n\n", stats.topSize,
-               100.0 * topCount / stats.total);
-
-    return nullptr;
-}
-
 Continuation OperationBase::trap(Instance& instance, std::string msg,
                                  size_t addr) const {
     std::string fmt_loc =
@@ -943,55 +1008,6 @@ std::string OperationBase::getFormattedAddress(Instance& instance) const {
     return instance.getGlobalState().getDebugInfo().getFormattedLocation(addr_);
 }
 
-void OperationBase::CollectorBase::add(Operation next) {
-    std::unordered_set<Operation> visited;
-
-    for (auto it = next; it; it = it->next_) {
-        operations_.push_back(it);
-
-        if (it->is<Branch>() || it->is<I32LocalSetConstBranch>())
-            break;
-
-        if (visited.contains(it)) {
-            for (auto v : visited) {
-                fmt::println("v: {}", v->getName());
-            }
-
-            fmt::println("cycle: {} -> {}", it->getName(),
-                         it->next_->getName());
-            __builtin_trap();
-        }
-        visited.emplace(it);
-
-        /* while (operations_.size() >= 2) {
-            auto& first = operations_[operations_.size() - 2];
-            auto& second = operations_[operations_.size() - 1];
-
-            if (!canMerge(first, second))
-                break;
-
-            Operation merged = merge(first, second);
-
-            operations_.pop_back();
-            operations_.back() = merged;
-        } */
-    }
-}
-
-Operation OperationBase::CollectorBase::do_finish() {
-    for (size_t i = 0; i + 1 < operations_.size(); ++i) {
-        if (operations_[i]->is<Branch>() ||
-            operations_[i]->is<I32LocalSetConstBranch>())
-            continue;
-
-        operations_[i]->next_ = operations_[i + 1];
-    }
-
-    Operation start = operations_.empty() ? nullptr : operations_[0];
-    operations_.clear();
-    return start;
-}
-
 /***************************/
 /* Parametric Instructions */
 /***************************/
@@ -1003,6 +1019,12 @@ Continuation Drop::action(Instance& instance) {
     instance.getActiveContext().drop();
     TRACE_VERBOSE("drop");
     return next_;
+}
+
+Continuation2 Drop::action2(Instance& instance, Value* stack_pointer) const {
+    TRACE("[{:3}] {}: drop", instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance));
+    return {next_, stack_pointer - 1};
 }
 
 Continuation Select::action(Instance& instance) {
@@ -1017,6 +1039,20 @@ Continuation Select::action(Instance& instance) {
     TRACE_VERBOSE("select: (a={}, b={}, cond={}) -> ({})", a.i64, b.i64, cond,
                   cond ? a.i64 : b.i64);
     return next_;
+}
+
+Continuation2 Select::action2(Instance& instance, Value* stack_pointer) const {
+    const int32_t cond = stack_pointer[-1].i32;
+    const Value b = stack_pointer[-2];
+    const Value a = stack_pointer[-3];
+    const Value result = cond ? a : b;
+
+    TRACE("[{:3}] {}: select: (a={}, b={}, cond={}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), a.i64, b.i64, cond, result.i64);
+
+    stack_pointer[-3] = result;
+    return {next_, stack_pointer - 2};
 }
 
 /***********************/
@@ -1062,6 +1098,38 @@ Continuation I32Load::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32Load::action2(Instance& instance, Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    int32_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {
+                trap(instance, "i32.load out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
+    }
+
+    TRACE("[{:3}] {}: i32.load {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = value;
+    return {next_, stack_pointer};
+}
+
 I64Load::I64Load(const grammar::I64Load& i64_load)
     : offset_(i64_load.getMemArg().getOffset()),
       align_(i64_load.getMemArg().getAlign()) {}
@@ -1099,9 +1167,73 @@ Continuation I64Load::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64Load::action2(Instance& instance, Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    int64_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {
+                trap(instance, "i64.load out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
+    }
+
+    TRACE("[{:3}] {}: i64.load {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = value;
+    return {next_, stack_pointer};
+}
+
 F32Load::F32Load(const grammar::F32Load& f32_load)
     : offset_(f32_load.getMemArg().getOffset()),
       align_(f32_load.getMemArg().getAlign()) {}
+
+Continuation2 F32Load::action2(Instance& instance, Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    float value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {
+                trap(instance, "f32.load out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
+    }
+
+    TRACE("[{:3}] {}: f32.load {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = value;
+    return {next_, stack_pointer};
+}
 
 Continuation F32Load::action(Instance& instance) {
     Context& context = instance.getActiveContext();
@@ -1124,6 +1256,38 @@ Continuation F32Load::action(Instance& instance) {
 F64Load::F64Load(const grammar::F64Load& f64_load)
     : offset_(f64_load.getMemArg().getOffset()),
       align_(f64_load.getMemArg().getAlign()) {}
+
+Continuation2 F64Load::action2(Instance& instance, Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    double value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {
+                trap(instance, "f64.load out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
+    }
+
+    TRACE("[{:3}] {}: f64.load {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = value;
+    return {next_, stack_pointer};
+}
 
 Continuation F64Load::action(Instance& instance) {
     Context& context = instance.getActiveContext();
@@ -1176,6 +1340,39 @@ Continuation I32Load8Signed::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32Load8Signed::action2(Instance& instance,
+                                      Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    int8_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {trap(instance, "i32.load8_s out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
+    }
+
+    TRACE("[{:3}] {}: i32.load8_s {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = static_cast<int32_t>(value);
+    return {next_, stack_pointer};
+}
+
 I32Load8Unsigned::I32Load8Unsigned(const grammar::I32Load8Unsigned& i32_load8_u)
     : offset_(i32_load8_u.getMemArg().getOffset()),
       align_(i32_load8_u.getMemArg().getAlign()) {}
@@ -1213,6 +1410,39 @@ Continuation I32Load8Unsigned::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32Load8Unsigned::action2(Instance& instance,
+                                        Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    uint8_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {trap(instance, "i32.load8_u out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
+    }
+
+    TRACE("[{:3}] {}: i32.load8_u {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = static_cast<int32_t>(value);
+    return {next_, stack_pointer};
+}
+
 I32Load16Signed::I32Load16Signed(const grammar::I32Load16Signed& i32_load16_s)
     : offset_(i32_load16_s.getMemArg().getOffset()),
       align_(i32_load16_s.getMemArg().getAlign()) {}
@@ -1235,6 +1465,33 @@ Continuation I32Load16Signed::action(Instance& instance) {
     TRACE_VERBOSE("i32.load16_s align={} offset={}: (base={}) -> (val={})",
                   align_, offset_, base, value);
     return next_;
+}
+
+Continuation2 I32Load16Signed::action2(Instance& instance,
+                                       Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    int16_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {trap(instance, "i32.load16_s out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i32.load16_s virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i32.load16_s {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = static_cast<int32_t>(value);
+    return {next_, stack_pointer};
 }
 
 I32Load16Unsigned::I32Load16Unsigned(
@@ -1277,6 +1534,39 @@ Continuation I32Load16Unsigned::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32Load16Unsigned::action2(Instance& instance,
+                                         Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    uint16_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {trap(instance, "i32.load16_u out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
+    }
+
+    TRACE("[{:3}] {}: i32.load16_u {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = static_cast<int32_t>(value);
+    return {next_, stack_pointer};
+}
+
 I64Load8Signed::I64Load8Signed(const grammar::I64Load8Signed& i64_load8_s)
     : offset_(i64_load8_s.getOffset()), align_(i64_load8_s.getAlign()) {}
 
@@ -1298,6 +1588,33 @@ Continuation I64Load8Signed::action(Instance& instance) {
     TRACE_VERBOSE("i64.load8_s align={} offset={}: (base={}) -> (val={})",
                   align_, offset_, base, value);
     return next_;
+}
+
+Continuation2 I64Load8Signed::action2(Instance& instance,
+                                      Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    int8_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {trap(instance, "i64.load8_s out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i64.load8_s virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i64.load8_s {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = static_cast<int64_t>(value);
+    return {next_, stack_pointer};
 }
 
 I64Load8Unsigned::I64Load8Unsigned(const grammar::I64Load8Unsigned& i64_load8_u)
@@ -1323,6 +1640,33 @@ Continuation I64Load8Unsigned::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64Load8Unsigned::action2(Instance& instance,
+                                        Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    uint8_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {trap(instance, "i64.load8_u out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i64.load8_u virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i64.load8_u {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = static_cast<int64_t>(value);
+    return {next_, stack_pointer};
+}
+
 I64Load16Signed::I64Load16Signed(const grammar::I64Load16Signed& i64_load16_s)
     : offset_(i64_load16_s.getOffset()), align_(i64_load16_s.getAlign()) {}
 
@@ -1344,6 +1688,33 @@ Continuation I64Load16Signed::action(Instance& instance) {
     TRACE_VERBOSE("i64.load16_s align={} offset={}: (base={}) -> (val={})",
                   align_, offset_, base, value);
     return next_;
+}
+
+Continuation2 I64Load16Signed::action2(Instance& instance,
+                                       Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    int16_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {trap(instance, "i64.load16_s out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i64.load16_s virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i64.load16_s {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = static_cast<int64_t>(value);
+    return {next_, stack_pointer};
 }
 
 I64Load16Unsigned::I64Load16Unsigned(
@@ -1370,6 +1741,33 @@ Continuation I64Load16Unsigned::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64Load16Unsigned::action2(Instance& instance,
+                                         Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    uint16_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {trap(instance, "i64.load16_u out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i64.load16_u virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i64.load16_u {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = static_cast<int64_t>(value);
+    return {next_, stack_pointer};
+}
+
 I64Load32Signed::I64Load32Signed(const grammar::I64Load32Signed& i64_load32_s)
     : offset_(i64_load32_s.getOffset()), align_(i64_load32_s.getAlign()) {}
 
@@ -1391,6 +1789,33 @@ Continuation I64Load32Signed::action(Instance& instance) {
     TRACE_VERBOSE("i64.load32_s align={} offset={}: (base={}) -> (val={})",
                   align_, offset_, base, value);
     return next_;
+}
+
+Continuation2 I64Load32Signed::action2(Instance& instance,
+                                       Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    int32_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {trap(instance, "i64.load32_s out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i64.load32_s virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i64.load32_s {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = static_cast<int64_t>(value);
+    return {next_, stack_pointer};
 }
 
 I64Load32Unsigned::I64Load32Unsigned(
@@ -1415,6 +1840,33 @@ Continuation I64Load32Unsigned::action(Instance& instance) {
     TRACE_VERBOSE("i64.load32_u align={} offset={}: (base={}) -> (val={})",
                   align_, offset_, base, value);
     return next_;
+}
+
+Continuation2 I64Load32Unsigned::action2(Instance& instance,
+                                         Value* stack_pointer) const {
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-1].i32);
+    const uint32_t offset = base + offset_;
+
+    uint32_t value;
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(offset, value))
+            return {trap(instance, "i64.load32_u out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i64.load32_u virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i64.load32_u {} {}: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    stack_pointer[-1] = static_cast<int64_t>(value);
+    return {next_, stack_pointer};
 }
 
 I32Store::I32Store(const grammar::I32Store& i32_store)
@@ -1456,6 +1908,41 @@ Continuation I32Store::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32Store::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    const int32_t value = stack_pointer[-1].i32;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, value))
+            return {
+                trap(instance, "i32.store out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, value, &faulting_addr)) {
+            // repeat the operation after handling the page fault
+            instance.getActiveContext().getEpilogues().push(this);
+
+            // trigger page fault handling
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
+
+    TRACE("[{:3}] {}: i32.store {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
+}
+
 I64Store::I64Store(const grammar::I64Store& i64_store)
     : offset_(i64_store.getMemArg().getOffset()),
       align_(i64_store.getMemArg().getAlign()) {}
@@ -1494,8 +1981,75 @@ Continuation I64Store::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64Store::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    const int64_t value = stack_pointer[-1].i64;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, value))
+            return {
+                trap(instance, "i64.store out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, value, &faulting_addr)) {
+            // repeat the operation after handling the page fault
+            instance.getActiveContext().getEpilogues().push(this);
+
+            // trigger page fault handling
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
+
+    TRACE("[{:3}] {}: i64.store {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
+}
+
 F32Store::F32Store(const grammar::F32Store& f32_store)
     : offset_(f32_store.getOffset()), align_(f32_store.getAlign()) {}
+
+Continuation2 F32Store::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    const float value = stack_pointer[-1].f32;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, value))
+            return {
+                trap(instance, "f32.store out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, value, &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
+
+    TRACE("[{:3}] {}: f32.store {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
+}
 
 Continuation F32Store::action(Instance& instance) {
     Context& context = instance.getActiveContext();
@@ -1532,6 +2086,41 @@ Continuation F64Store::action(Instance& instance) {
     TRACE_VERBOSE("f64.store {} {}: ({}, {}) -> ()", align_, offset_, base,
                   value);
     return next_;
+}
+
+Continuation2 F64Store::action2(Instance& instance,
+                                Value* stack_pointer) const {
+    const double value = stack_pointer[-1].f64;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, value))
+            return {
+                trap(instance, "f64.store out of bounds memory address", addr_),
+                stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, value, &faulting_addr)) {
+            // repeat the operation after handling the page fault
+            instance.getActiveContext().getEpilogues().push(this);
+
+            // trigger page fault handling
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
+
+    TRACE("[{:3}] {}: f64.store {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
 }
 
 I32Store8::I32Store8(const grammar::I32Store8& i32_store8)
@@ -1572,6 +2161,39 @@ Continuation I32Store8::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32Store8::action2(Instance& instance,
+                                 Value* stack_pointer) const {
+    const int32_t value = stack_pointer[-1].i32;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, static_cast<uint8_t>(value & 0xFF)))
+            return {trap(instance, "i32.store8 out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, static_cast<uint8_t>(value & 0xFF),
+                       &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
+
+    TRACE("[{:3}] {}: i32.store8 {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
+}
+
 I32Store16::I32Store16(const grammar::I32Store16& i32_store16)
     : offset_(i32_store16.getMemArg().getOffset()),
       align_(i32_store16.getMemArg().getAlign()) {}
@@ -1610,6 +2232,39 @@ Continuation I32Store16::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I32Store16::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    const int32_t value = stack_pointer[-1].i32;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, static_cast<uint16_t>(value & 0xFFFF)))
+            return {trap(instance, "i32.store16 out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, static_cast<uint16_t>(value & 0xFFFF),
+                       &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
+
+    TRACE("[{:3}] {}: i32.store16 {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
+}
+
 I64Store8::I64Store8(const grammar::I64Store8& i64_store8)
     : offset_(i64_store8.getMemArg().getOffset()),
       align_(i64_store8.getMemArg().getAlign()) {}
@@ -1632,6 +2287,32 @@ Continuation I64Store8::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64Store8::action2(Instance& instance,
+                                 Value* stack_pointer) const {
+    const int64_t value = stack_pointer[-1].i64;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, static_cast<uint8_t>(value & 0xFF)))
+            return {trap(instance, "i64.store8 out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i64.store8 virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i64.store8 {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
+}
+
 I64Store16::I64Store16(const grammar::I64Store16& i64_store16)
     : offset_(i64_store16.getMemArg().getOffset()),
       align_(i64_store16.getMemArg().getAlign()) {}
@@ -1652,6 +2333,32 @@ Continuation I64Store16::action(Instance& instance) {
     TRACE_VERBOSE("i64.store16 align={} offset={}: (base={}, val={}) -> ()",
                   align_, offset_, base, value & 0xFFFF);
     return next_;
+}
+
+Continuation2 I64Store16::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    const int64_t value = stack_pointer[-1].i64;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, static_cast<uint16_t>(value & 0xFFFF)))
+            return {trap(instance, "i64.store16 out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        return {trap(instance,
+                     "i64.store16 virtual memory is not supported by action2",
+                     addr_),
+                stack_pointer};
+    }
+
+    TRACE("[{:3}] {}: i64.store16 {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
 }
 
 I64Store32::I64Store32(const grammar::I64Store32& i64_store32)
@@ -1690,6 +2397,38 @@ Continuation I64Store32::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 I64Store32::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    const int64_t value = stack_pointer[-1].i64;
+    const uint32_t base = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t offset = base + offset_;
+
+    if (offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(offset, static_cast<uint32_t>(value)))
+            return {trap(instance, "i64.store32 out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(offset, static_cast<uint32_t>(value), &faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
+
+    TRACE("[{:3}] {}: i64.store32 {} {}: ({}, {}) -> ()",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), align_, offset, base, value);
+
+    return {next_, stack_pointer - 2};
+}
+
 MemoryGrow::MemoryGrow(const grammar::MemoryGrow& mem_grow)
     : OperationBase(mem_grow.getAddress()) {}
 
@@ -1701,6 +2440,20 @@ Continuation MemoryGrow::action(Instance& instance) {
 
     context.pushI32(static_cast<int32_t>(memory.grow(delta)));
     return next_;
+}
+
+Continuation2 MemoryGrow::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    const uint32_t delta = static_cast<uint32_t>(stack_pointer[-1].i32);
+    Memory& memory = instance.getGlobalState().getMemory();
+    const int32_t previous = static_cast<int32_t>(memory.grow(delta));
+
+    TRACE("[{:3}] {}: memory.grow: ({}) -> ({})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), delta, previous);
+
+    stack_pointer[-1] = previous;
+    return {next_, stack_pointer};
 }
 
 MemoryInit::MemoryInit(const grammar::MemoryInit& mem_init)
@@ -1806,6 +2559,67 @@ Continuation MemoryCopy::action(Instance& instance) {
     return next_;
 }
 
+Continuation2 MemoryCopy::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    const uint32_t dst_offset = static_cast<uint32_t>(stack_pointer[-3].i32);
+    const uint32_t src_offset = static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t count = static_cast<uint32_t>(stack_pointer[-1].i32);
+
+    const uint64_t src_end = uint64_t{src_offset} + count;
+    const uint64_t dst_end = uint64_t{dst_offset} + count;
+
+    if (src_end > UINT32_MAX || dst_end > UINT32_MAX)
+        return {
+            trap(instance, "memory.copy out of bounds memory address", addr_),
+            stack_pointer};
+
+    std::vector<uint8_t> buffer(count);
+
+    if (src_offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.load(src_offset, buffer))
+            return {trap(instance, "memory.copy out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.load(src_offset, buffer, faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, false);
+        }
+    }
+
+    if (dst_offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.store(dst_offset, buffer))
+            return {trap(instance, "memory.copy out of bounds memory address",
+                         addr_),
+                    stack_pointer};
+    } else {
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.store(dst_offset, buffer, faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
+
+    TRACE("[{:3}] {}: memory.copy: (dst={}, src={}, count={})",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), dst_offset, src_offset, count);
+
+    return {next_, stack_pointer - 3};
+}
+
 Continuation MemoryFill::action(Instance& instance) {
     Context& context = instance.getActiveContext();
 
@@ -1850,6 +2664,62 @@ Continuation MemoryFill::action(Instance& instance) {
 
     return next_;
 };
+
+Continuation2 MemoryFill::action2(Instance& instance,
+                                  Value* stack_pointer) const {
+    const uint32_t dst_offset = static_cast<uint32_t>(stack_pointer[-3].i32);
+    const int32_t value = stack_pointer[-2].i32;
+    const uint32_t count = static_cast<uint32_t>(stack_pointer[-1].i32);
+
+    if (dst_offset<VIRT_MEMORY&& static_cast<uint64_t>(dst_offset) + count>
+            VIRT_MEMORY) {
+        return {trap(instance,
+                     fmt::format("memory.fill crosses into invalid memory "
+                                 "region: dst=0x{:x} count={}",
+                                 dst_offset, count),
+                     addr_),
+                stack_pointer};
+    }
+
+    if (dst_offset < VIRT_MEMORY) {
+        Memory& memory = instance.getGlobalState().getMemory();
+        if (!memory.fill(dst_offset, static_cast<uint8_t>(value), count))
+            return {
+                trap(instance,
+                     fmt::format("memory.fill out of bounds memory address: "
+                                 "dst=0x{:x} count={}",
+                                 dst_offset, count),
+                     addr_),
+                stack_pointer};
+    } else {
+        if (static_cast<uint64_t>(dst_offset) + count > UINT32_MAX)
+            return {
+                trap(instance,
+                     fmt::format("memory.fill out of bounds memory address: "
+                                 "dst=0x{:x} count={}",
+                                 dst_offset, count),
+                     addr_),
+                stack_pointer};
+
+        Kernel& kernel = instance.is<Kernel>()
+                             ? instance.as<Kernel>()
+                             : instance.as<Process>().getKernel();
+        MemoryManagementUnit& mmu = kernel.getMMU();
+        uint32_t faulting_addr;
+
+        if (!mmu.fill(dst_offset, static_cast<uint8_t>(value), count,
+                      faulting_addr)) {
+            instance.getActiveContext().getEpilogues().push(this);
+            return mmu.fault2(instance, stack_pointer, faulting_addr, true);
+        }
+    }
+
+    TRACE("[{:3}] {}: memory.fill dst=0x{:x} value={} count={}",
+          instance.getActiveContext().getEpilogues().size(),
+          getFormattedAddress(instance), dst_offset, value, count);
+
+    return {next_, stack_pointer - 3};
+}
 
 /******************************/
 /* Atomic Memory Instructions */
@@ -2170,4 +3040,4 @@ Continuation AtomicCompareExchange::action(Instance& instance) {
     return next_;
 }
 
-} // namespace runtime
+} // namespace runtime::operations

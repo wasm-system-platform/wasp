@@ -144,6 +144,8 @@ public:
 
     std::string toString() const;
 
+    bool hasResult() const { return val_type_opt_.has_value(); }
+
 private:
     std::optional<ValueType> val_type_opt_;
 
@@ -180,6 +182,8 @@ public:
         return instructions_;
     }
 
+    bool hasResult() const { return block_type_.hasResult(); }
+
     std::string toString() const override;
 
 private:
@@ -202,6 +206,8 @@ public:
     const std::vector<Instruction>& getInstruction() const {
         return instructions_;
     }
+
+    bool hasResult() const { return block_type_.hasResult(); }
 
     std::string toString() const override;
 
@@ -227,18 +233,22 @@ public:
     const Expression& getElseExpr() const { return *else_expr_; }
 
     bool hasElseExpression() const { return else_expr_.has_value(); }
+    bool hasResult() const { return has_result_; }
 
     std::string toString() const override;
 
 private:
     Expression then_expr_;
     std::optional<Expression> else_expr_;
+    bool has_result_;
 
-    IfElse(Expression&& then_expr, size_t addr)
-        : InstructionBase(OPCODE, addr), then_expr_(std::move(then_expr)) {}
-    IfElse(Expression&& then_expr, Expression&& else_expr, size_t addr)
+    IfElse(Expression&& then_expr, bool has_result, size_t addr)
         : InstructionBase(OPCODE, addr), then_expr_(std::move(then_expr)),
-          else_expr_(std::move(else_expr)) {}
+          has_result_(has_result) {}
+    IfElse(Expression&& then_expr, Expression&& else_expr, bool has_result,
+           size_t addr)
+        : InstructionBase(OPCODE, addr), then_expr_(std::move(then_expr)),
+          else_expr_(std::move(else_expr)), has_result_(has_result) {}
 };
 
 class Else : public InstructionBase {

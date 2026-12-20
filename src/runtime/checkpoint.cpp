@@ -1,5 +1,6 @@
 #include <atomic>
 
+#include "runtime/checkpoint.hpp"
 #include "runtime/instance.hpp"
 #include "runtime/kernel.hpp"
 #include "runtime/process.hpp"
@@ -36,19 +37,20 @@ private:
     std::vector<uint8_t> data_;
 };
 
-std::vector<uint8_t> encode(Instance& instance) {
+std::vector<uint8_t> encode(Instance& instance, Value* stack_pointer) {
     Context& ctxt = instance.getActiveContext();
 
     Encoder encoder;
 
     /* Encode value stack. */
     Stack& stack = ctxt.getStack();
+    const Value* stack_data = stack.data();
 
-    size_t stack_size = stack.size();
+    const size_t stack_size = static_cast<size_t>(stack_pointer - stack_data);
 
     encoder.push(stack_size);
     for (size_t i = 0; i < stack_size; i++) {
-        encoder.push(stack.data()[i]);
+        encoder.push(stack_data[i]);
     }
 
     /* Encode function locals. */
@@ -76,7 +78,7 @@ std::vector<uint8_t> encode(Instance& instance) {
 
     encoder.push(num_epilogues);
     for (size_t i = 0; i < num_epilogues; i++) {
-        Continuation op = epilogues.data()[i];
+        operations::Continuation op = epilogues.data()[i];
         encoder.push(op);
     }
 
@@ -120,10 +122,11 @@ void decode(Instance& instance, const std::vector<uint8_t>& encoded) {
     auto stack_size = decoder.read<size_t>();
 
     stack.clear();
-    for (size_t i = 0; i < stack_size; i++) {
-        auto value = decoder.read<Value>();
-        stack.push(value);
-    }
+    Value* stack_data = const_cast<Value*>(stack.data());
+    for (size_t i = 0; i < stack_size; i++)
+        stack_data[i] = decoder.read<Value>();
+    stack.resize(stack_size);
+    ctxt.setStackPointer(stack_data + stack_size);
 
     /* Decode function locals. */
     Locals& locals = ctxt.getLocals();
@@ -155,7 +158,8 @@ void decode(Instance& instance, const std::vector<uint8_t>& encoded) {
 
     epilogues.clear();
     for (size_t i = 0; i < num_epilogues; i++) {
-        Continuation continuation = decoder.read<Continuation>();
+        operations::Continuation continuation =
+            decoder.read<operations::Continuation>();
         epilogues.push(continuation);
     }
 
@@ -255,12 +259,54 @@ namespace checkpoint {
 
 std::atomic<uint64_t> nonce_counter(0);
 
-Errno save(Instance& instance, uint32_t checkpoint_offset,
+operations::Continuation Save::action(Instance& instance) {
+    assert(false && "Use of deprecated Function!");
+    return nullptr;
+}
+
+operations::Continuation2 Save::action2(Instance& instance,
+                                        Value* stack_pointer) const {
+    const uint32_t checkpoint_offset =
+        static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t checkpoint_len =
+        static_cast<uint32_t>(stack_pointer[-1].i32);
+
+    Errno result =
+        save(instance, stack_pointer, checkpoint_offset, checkpoint_len);
+    stack_pointer[0] = static_cast<int32_t>(result);
+    return {nullptr, stack_pointer + 1};
+}
+
+operations::Continuation Restore::action(Instance& instance) {
+    assert(false && "Use of deprecated Function!");
+    return nullptr;
+}
+
+operations::Continuation2 Restore::action2(Instance& instance,
+                                           Value* stack_pointer) const {
+    const uint32_t checkpoint_offset =
+        static_cast<uint32_t>(stack_pointer[-2].i32);
+    const uint32_t checkpoint_len =
+        static_cast<uint32_t>(stack_pointer[-1].i32);
+
+    Errno result = restore(instance, checkpoint_offset, checkpoint_len);
+    if (result != Errno::success) {
+        stack_pointer[0] = static_cast<int32_t>(result);
+        return {nullptr, stack_pointer + 1};
+    }
+
+    Value* restored_stack_pointer =
+        instance.getActiveContext().getStackPointer();
+    restored_stack_pointer[0] = static_cast<int32_t>(Errno::success);
+    return {nullptr, restored_stack_pointer + 1};
+}
+
+Errno save(Instance& instance, Value* stack_pointer, uint32_t checkpoint_offset,
            uint32_t checkpoint_len) {
     if (checkpoint_len < sizeof(Checkpoint))
         return Errno::overflow;
 
-    std::vector<uint8_t> encoded_state = encode(instance);
+    std::vector<uint8_t> encoded_state = encode(instance, stack_pointer);
     if (checkpoint_len < (sizeof(Checkpoint) + encoded_state.size()))
         return Errno::overflow;
 
@@ -296,7 +342,6 @@ Errno save(Instance& instance, uint32_t checkpoint_offset,
 
 Errno restore(Instance& instance, uint32_t checkpoint_offset,
               uint32_t checkpoint_len) {
-    fmt::println("trying to restore");
     if (checkpoint_len < sizeof(Checkpoint))
         return Errno::invalid;
 
@@ -329,7 +374,6 @@ Errno restore(Instance& instance, uint32_t checkpoint_offset,
         return result;
 
     decode(instance, encoded_state);
-    fmt::println("restore");
     return Errno::success;
 }
 

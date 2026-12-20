@@ -2,7 +2,7 @@
 
 #include "runtime/instance.hpp"
 
-namespace runtime {
+namespace runtime::operations {
 
 template <typename Derived>
 Continuation GenericOperation<Derived>::action(Instance& instance) {
@@ -49,4 +49,4 @@ Continuation GenericOperation<Derived>::action(Instance& instance) {
     return this->next_;
 }
 
-} // namespace runtime
+} // namespace runtime::operations

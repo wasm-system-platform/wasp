@@ -23,7 +23,9 @@ Instance::create(const grammar::Module& module,
 }
 
 Expected<void> Instance::call(const std::string& name) {
-    Expected<void> result = call(name, FunctionType::Empty());
+    constexpr auto signature = Function::Signature<void()>();
+
+    Expected<void> result = do_call(name, signature);
     if (!result)
         return Unexpected(PROPAGATE(result));
 
@@ -34,9 +36,15 @@ Expected<void> Instance::call(const std::string& name, int32_t a) {
     ContextManager& ctxt_manager = ContextManager::instance();
     Context& ctxt = ctxt_manager.createEmpty();
     active_context_ = &ctxt;
-    active_context_->pushI32(a);
+    Value* stack_pointer =
+        const_cast<Value*>(active_context_->getStack().data());
+    stack_pointer[0] = a;
+    active_context_->getStack().resize(1);
+    active_context_->setStackPointer(stack_pointer + 1);
 
-    Expected<void> result = call(name, FunctionType::ConsumerI32());
+    constexpr auto signature = Function::Signature<void(int32_t)>();
+
+    Expected<void> result = do_call(name, signature);
     if (!result)
         return Unexpected(PROPAGATE(result));
 
@@ -46,10 +54,16 @@ Expected<void> Instance::call(const std::string& name, int32_t a) {
 }
 
 Expected<void> Instance::call(const std::string& name, int32_t a, int32_t b) {
-    active_context_->pushI32(a);
-    active_context_->pushI32(b);
+    Value* stack_pointer =
+        const_cast<Value*>(active_context_->getStack().data());
+    stack_pointer[0] = a;
+    stack_pointer[1] = b;
+    active_context_->getStack().resize(2);
+    active_context_->setStackPointer(stack_pointer + 2);
 
-    Expected<void> result = call(name, FunctionType::ConsumerI32x2());
+    constexpr auto signature = Function::Signature<void(int32_t, int32_t)>();
+
+    Expected<void> result = do_call(name, signature);
     if (!result)
         return Unexpected(PROPAGATE(result));
 
@@ -61,14 +75,20 @@ Expected<int32_t> Instance::callRet(const std::string& name, int32_t a,
     ContextManager& ctxt_manager = ContextManager::instance();
     Context& ctxt = ctxt_manager.createEmpty();
     active_context_ = &ctxt;
-    active_context_->pushI32(a);
-    active_context_->pushI32(b);
+    Value* stack_pointer =
+        const_cast<Value*>(active_context_->getStack().data());
+    stack_pointer[0] = a;
+    stack_pointer[1] = b;
+    active_context_->getStack().resize(2);
+    active_context_->setStackPointer(stack_pointer + 2);
 
-    Expected<void> result = call(name, FunctionType::ProducerI32x2());
+    constexpr auto signature = Function::Signature<int32_t(int32_t, int32_t)>();
+
+    Expected<void> result = do_call(name, signature);
     if (!result)
         return Unexpected(PROPAGATE(result));
 
-    return active_context_->pop().i32;
+    return active_context_->getStack().data()->i32;
 }
 
 Expected<std::shared_ptr<Instance::Exports>>
@@ -80,7 +100,6 @@ Instance::createExports(const grammar::Module& module) {
 
     const std::pmr::vector<uint32_t>& type_indices =
         function_section.getTypes();
-    std::hash<FunctionType> signature_hasher;
 
     std::shared_ptr<Exports> exports = std::make_shared<Exports>();
     for (const auto& func : export_section.getFunctionExports()) {
@@ -88,13 +107,13 @@ Instance::createExports(const grammar::Module& module) {
             type_indices[func.getIdx() -
                          import_section.getFunctionImports().size()];
 
-        Expected<FunctionType> func_type_exp =
+        Expected<grammar::FunctionType> func_type_exp =
             type_section.getFunctionType(type_index);
         if (!func_type_exp)
             return Unexpected(PROPAGATE(func_type_exp));
-        const FunctionType& func_type = *func_type_exp;
+        const grammar::FunctionType& func_type = *func_type_exp;
 
-        size_t signature = signature_hasher(func_type);
+        size_t signature = Function::signatureFromType(func_type);
         exports->emplace(func.getName(),
                          Export{func.getIdx(), func_type, signature});
     }
@@ -112,67 +131,59 @@ Instance::Instance(GlobalState&& global_state,
         Context& ctxt = ctxt_manager.createEmpty();
         active_context_ = &ctxt;
 
-        uint32_t start_function = module.getStartSection().getFunctionIdx();
-        invoke(start_function);
+        uint32_t start_idx = module.getStartSection().getFunctionIdx();
+        operations::Call call(start_idx, UINT32_MAX, true);
+        run(call);
 
         active_context_ = nullptr;
         ctxt_manager.destroyContext(ctxt.getId());
     }
 }
 
-Expected<void> Instance::call(const std::string& name,
-                              const FunctionType& func_type) {
+Expected<void> Instance::do_call(const std::string& name, size_t signature) {
     auto it = exports_->find(name);
     if (it == exports_->end())
         return Unexpected(ERROR(fmt::format(
             "call failed: function '{}' is not exported by the module", name)));
     const Export& exp = it->second;
 
-    size_t signature = std::hash<FunctionType>()(func_type);
     if (exp.signature != signature) {
         return Unexpected(ERROR(
             fmt::format("call failed: signature mismatch when invoking '{}';  "
                         "expected signature '{}' but found '{}'",
-                        name, exp.func_type.toString(), func_type.toString())));
+                        name, signature, exp.func_type.toString())));
     }
 
     if (active_context_->getRunState() != Context::RunState::rdy)
         return Unexpected(
             ERROR("call failed: stack is not in a runnable state"));
 
-    invoke(exp.func_idx);
+    operations::Call call(exp.func_idx, UINT32_MAX,
+                          Function::isVoid(signature));
+    run(call);
 
     return {};
 }
 
-void Instance::invoke(uint32_t func_idx) {
-    Call call(func_idx, UINT32_MAX);
-    run(call);
-}
-
-void Instance::invokeIndirect(uint32_t element_idx, size_t signature) {
-    active_context_->pushI32(static_cast<int32_t>(element_idx));
-    CallIndirect call_indirect(signature);
-    run(call_indirect);
-}
-
-void Instance::run(OperationBase& entry) {
+void Instance::run(operations::OperationBase& entry) {
     assert(active_context_);
     Context::RunState state = active_context_->getRunState();
 
     assert(state == Context::RunState::rdy);
     active_context_->setRunState(Context::RunState::running);
-
     active_context_->getEpilogues().push(nullptr);
 
-    Continuation continuation = entry.action(*this);
-    while (continuation) {
-        // TODO: remove casts
-        continuation = (const_cast<Operation>(continuation))->action(*this);
+    Stack& stack = active_context_->getStack();
+    operations::Continuation2 continuation =
+        entry.action2(*this, const_cast<Value*>(stack.data() + stack.size()));
+
+    while (continuation.next) {
+        continuation =
+            continuation.next->action2(*this, continuation.stack_pointer);
 
         // check for epilogues
-        if (!continuation)
-            continuation = active_context_->getEpilogues().pop();
+        if (!continuation.next)
+            continuation.next = active_context_->getEpilogues().pop();
     }
 
     assert(active_context_->getEpilogues().size() == 0);

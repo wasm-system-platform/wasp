@@ -1,10 +1,12 @@
 #pragma once
 
+#include <deque>
+
 #include "runtime/operations/operations.hpp"
 
 namespace runtime {
 
-class Handler : public OperationBase {
+class Handler : public operations::OperationBase {
 public:
     Handler(uint32_t handler_idx) : handler_idx_(handler_idx) {}
 
@@ -40,14 +42,22 @@ public:
         : Handler(interrupt_handler_idx), epilogue_(*this),
           controller_(controller) {}
 
-    Continuation action(Instance& instance) override;
+    operations::Continuation action(Instance& instance) override {
+        assert(false && "Use of deprecated Function!");
+    }
+    operations::Continuation2 action2(Instance& instance,
+                                      Value* stack_pointer) const override;
 
 private:
     class Epilogue : public Handler::Epilogue {
     public:
         Epilogue(Interrupt& parent) : parent_(parent) {}
 
-        Continuation action(Instance& instance) override;
+        operations::Continuation action(Instance& instance) override {
+            assert(false && "Use of deprecated Function!");
+        }
+        operations::Continuation2 action2(Instance& instance,
+                                          Value* stack_pointer) const override;
 
     private:
         Interrupt& parent_;
@@ -66,14 +76,18 @@ public:
     SysCall(uint32_t sys_call_handler_idx)
         : Handler(sys_call_handler_idx), epilogue_(*this) {}
 
-    Continuation action(Instance& instance) override;
+    operations::Continuation action(Instance& instance) override;
+    operations::Continuation2 action2(Instance& instance,
+                                      Value* stack_pointer) const override;
 
 private:
     class Epilogue : public Handler::Epilogue {
     public:
         Epilogue(SysCall& parent) : parent_(parent) {}
 
-        Continuation action(Instance& instance) override;
+        operations::Continuation action(Instance& instance) override;
+        operations::Continuation2 action2(Instance& instance,
+                                          Value* stack_pointer) const override;
 
     private:
         SysCall& parent_;
@@ -91,14 +105,18 @@ public:
     PageFault(uint32_t page_fault_handler_idx)
         : Handler(page_fault_handler_idx), epilogue_(*this) {}
 
-    Continuation action(Instance& instance) override;
+    operations::Continuation action(Instance& instance) override;
+    operations::Continuation2 action2(Instance& instance,
+                                      Value* stack_pointer) const override;
 
 private:
     class Epilogue : public Handler::Epilogue {
     public:
         Epilogue(PageFault& parent) : parent_(parent) {}
 
-        Continuation action(Instance& instance) override;
+        operations::Continuation action(Instance& instance) override;
+        operations::Continuation2 action2(Instance& instance,
+                                          Value* stack_pointer) const override;
 
     private:
         PageFault& parent_;
@@ -115,15 +133,25 @@ class Signal : public Handler {
 public:
     Signal() : Handler(static_cast<uint32_t>(-1)) {}
 
-    Continuation action(Instance& instance) override;
+    operations::Continuation action(Instance& instance) override;
+    operations::Continuation2 action2(Instance& instance,
+                                      Value* stack_pointer) const override;
 
 private:
     class Epilogue : public Handler::Epilogue {
     public:
-        Continuation action(Instance& instance) override;
+        explicit Epilogue(Value* process_stack_pointer)
+            : process_stack_pointer_(process_stack_pointer) {}
+
+        operations::Continuation action(Instance& instance) override;
+        operations::Continuation2 action2(Instance& instance,
+                                          Value* stack_pointer) const override;
+
+    private:
+        Value* process_stack_pointer_;
     };
 
-    Epilogue epilogue_;
+    mutable std::deque<Epilogue> epilogues_;
 };
 
 } // namespace runtime

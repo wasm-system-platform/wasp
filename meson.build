@@ -1,4 +1,19 @@
-project('wasm-sp', 'cpp', default_options : ['cpp_std=c++23'])
+project(
+    'wasm-sp',
+    'cpp',
+    default_options : [
+        'cpp_std=c++23',
+        'b_ndebug=false',
+        'b_lto=true',
+    ]
+)
+
+if get_option('buildtype') == 'release'
+    add_project_arguments(
+        '-U_GLIBCXX_ASSERTIONS',
+        language: 'cpp'
+    )
+endif
 
 fmt = subproject('fmt')
 fmt_dep = fmt.get_variable('fmt_dep')
@@ -12,6 +27,7 @@ sp_sources = files(
     'src/grammar/values.cpp',
     'src/grammar/dwarf.cpp',
     'src/runtime/instance.cpp',
+    'src/runtime/operations/builder.cpp',
     'src/runtime/operations/operations.cpp',
     'src/runtime/operations/operations_complex.cpp',
     'src/runtime/operations/operations_control.cpp',

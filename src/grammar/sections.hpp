@@ -363,6 +363,8 @@ public:
     const std::vector<ValueType>& getLocals() const { return locals_; }
     const Expression& getBody() const { return body_; }
 
+    size_t getNumLocals() const { return locals_.size(); }
+
     std::string toString() const;
 
 private:

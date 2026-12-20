@@ -21,10 +21,10 @@ Context& ContextManager::createEmpty() {
 
 Errno ContextManager::createTrampoline(Kernel& kernel, uint32_t entry_func_idx,
                                        int32_t param1, uint32_t& out_id) {
-    static const size_t entry_signature =
-        std::hash<FunctionType>()(FunctionType::ConsumerI32());
-    static const std::unique_ptr<CallIndirect> trampoline =
-        std::make_unique<CallIndirect>(entry_signature);
+    constexpr auto entry_signature = Function::Signature<void(int32_t)>();
+
+    static const std::unique_ptr<operations::CallIndirect<true>> trampoline =
+        std::make_unique<operations::CallIndirect<true>>(entry_signature);
 
     if (!kernel.functionExists(entry_func_idx, entry_signature)) {
         fmt::println("oof");
@@ -34,8 +34,10 @@ Errno ContextManager::createTrampoline(Kernel& kernel, uint32_t entry_func_idx,
     Context& ctxt = createEmpty();
     out_id = ctxt.getId();
 
-    ctxt.pushI32(param1);
-    ctxt.pushI32(static_cast<int32_t>(entry_func_idx));
+    Value* stack_pointer = ctxt.getStackPointer();
+    stack_pointer[0] = param1;
+    stack_pointer[1] = static_cast<int32_t>(entry_func_idx);
+    ctxt.setStackPointer(stack_pointer + 2);
 
     ctxt.getEpilogues().push(nullptr);
     ctxt.getEpilogues().push(trampoline.get());

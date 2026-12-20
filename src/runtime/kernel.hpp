@@ -19,7 +19,7 @@ public:
     void switchToInstance(Instance& instance) { active_instance_ = &instance; }
     // void switchBack() { active_instance_ = this; }
 
-    Continuation callPageFaultHandler();
+    operations::Continuation callPageFaultHandler();
 
     bool functionExists(uint32_t idx, size_t signature);
 
@@ -51,6 +51,8 @@ private:
 
     std::unique_ptr<MemoryManagementUnit> mmu_;
     std::unique_ptr<ProcessManager> proccess_manager_;
+    uint32_t process_run_idx_ = UINT32_MAX;
+    uint32_t process_resume_idx_ = UINT32_MAX;
 
     static Expected<Imports> createImports();
 
@@ -61,7 +63,7 @@ private:
     Expected<void> setupDeviceManager();
     Expected<void> setupProcessManager();
 
-    void run(OperationBase& operation) override;
+    void run(operations::OperationBase& operation) override;
 };
 
 } // namespace runtime

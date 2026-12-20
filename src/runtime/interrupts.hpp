@@ -29,13 +29,13 @@ public:
         return old;
     }
 
-    Continuation next(Context& ctxt) {
+    operations::Continuation2 next(Context& ctxt, Value* stack_pointer) {
         uint32_t port = interrupts_->pop();
         if (port == INVALID_PORT)
-            return nullptr;
+            return {nullptr, stack_pointer};
 
-        ctxt.pushI32(static_cast<int32_t>(port));
-        return interrupt_handler_.get();
+        stack_pointer[0] = static_cast<int32_t>(port);
+        return {interrupt_handler_.get(), stack_pointer + 1};
     }
 
     void idle() { interrupts_->wait(); }
