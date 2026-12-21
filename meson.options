@@ -17,3 +17,24 @@ option('trace_level',
     max : 2,
     description : 'Trace level (0=off, 1=calls, 2=full)',
 )
+
+option(
+    'wasp_clang',
+    type : 'string',
+    value : 'clang',
+    description : 'Clang executable used to build dynamic WebAssembly tests',
+)
+
+option(
+    'wasp_sysroot',
+    type : 'string',
+    value : '/home/shaun/wasp-toolchain/out/wasm32-wasp-linux/sysroot',
+    description : 'WASP toolchain sysroot providing WebAssembly headers',
+)
+
+option(
+    'wasp_objdump',
+    type : 'string',
+    value : 'wasm-objdump',
+    description : 'wasm-objdump executable used to inspect generated modules',
+)

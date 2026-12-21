@@ -375,6 +375,109 @@ test(
   suite: 'abi',
 )
 
+
+# Dynamic linking test modules.
+wasp_clang = find_program(get_option('wasp_clang'), required: true)
+wasp_objdump = find_program(get_option('wasp_objdump'), required: true)
+wasp_sysroot = get_option('wasp_sysroot')
+wasp_include = join_paths(wasp_sysroot, 'usr', 'include')
+wasp_resource_dir = join_paths(wasp_sysroot, 'usr')
+
+dynamic_common_cflags = [
+  '--target=wasm32-unknown-unknown',
+  '--sysroot=' + wasp_sysroot,
+  '-isystem' + wasp_include,
+  '-resource-dir=' + wasp_resource_dir,
+  '-D__linux__',
+  '-O1',
+  '-fPIC',
+  '-fvisibility=default',
+  '-fno-builtin',
+  '-nostdlib',
+]
+
+dynamic_link_flags = [
+  '-Wl,--import-memory',
+  '-Wl,--import-table',
+  '-Wl,-z,stack-size=16777216',
+]
+
+libminc_so = custom_target(
+  'libminc_so',
+  input: files('dynamic/programs/libminc.c'),
+  output: 'libminc.so',
+  command: [
+    wasp_clang,
+    dynamic_common_cflags,
+    dynamic_link_flags,
+    '-shared',
+    '-o', '@OUTPUT@',
+    '@INPUT@',
+  ],
+  build_by_default: true,
+)
+
+dynamic_exec_wasm = custom_target(
+  'dynamic_exec_wasm',
+  input: files('dynamic/programs/dynamic_exec.c'),
+  output: 'dynamic_exec.wasm',
+  command: [
+    wasp_clang,
+    dynamic_common_cflags,
+    '-Wl,-Bdynamic',
+    dynamic_link_flags,
+    '-Wl,--export=__stack_pointer',
+    '@INPUT@',
+    '-L' + meson.current_build_dir(),
+    '-lminc',
+    '-o', '@OUTPUT@',
+  ],
+  depends: libminc_so,
+  build_by_default: true,
+)
+
+dynamic_config = configuration_data()
+dynamic_config.set(
+  'WASP_DYNAMIC_LIB_PATH',
+  join_paths(meson.current_build_dir(), 'libminc.so'),
+)
+dynamic_config.set(
+  'WASP_DYNAMIC_EXE_PATH',
+  join_paths(meson.current_build_dir(), 'dynamic_exec.wasm'),
+)
+dynamic_config.set(
+  'WASP_DYNAMIC_HOST_KERNEL_PATH',
+  join_paths(meson.current_build_dir(), 'abi_process_switch.wasm'),
+)
+dynamic_config.set('WASP_WASM_OBJDUMP', wasp_objdump.full_path())
+
+configure_file(
+  input: 'dynamic/dynamic_config.hpp.in',
+  output: 'dynamic_config.hpp',
+  configuration: dynamic_config,
+)
+
+dynamic_exe = executable(
+  'wasm-sp-dynamic-tests',
+  sources: 'dynamic/dynamic_test.cpp',
+  dependencies: [gtest_dep, gtest_main_dep, sp_dep],
+  include_directories: test_include,
+)
+
+test(
+  'Dynamic module validation',
+  dynamic_exe,
+  args: ['--gtest_filter=DynamicModuleValidation.*'],
+  suite: 'dynamic',
+)
+
+test(
+  'Dynamic runtime execution',
+  dynamic_exe,
+  args: ['--gtest_filter=DynamicExecution.*'],
+  suite: 'dynamic',
+)
+
 # Keep the original Ackermann test and benchmark untouched.
 test_exe = executable(
   'wasm-sp-testsuite',
