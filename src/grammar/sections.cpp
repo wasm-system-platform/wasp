@@ -105,6 +105,13 @@ Expected<Import> ImportBase::parse(ByteCursor& in) {
 
         return std::make_shared<FunctionImport>(module, name, type_idx);
     }
+    case TableImport::DESC_ID: {
+        Expected<TableType> table_type_exp = TableType::parse(in);
+        if (!table_type_exp)
+            return Unexpected(PROPAGATE(table_type_exp));
+
+        return std::make_shared<TableImport>(module, name, *table_type_exp);
+    }
     case MemoryImport::DESC_ID: {
         Expected<MemoryType> mem_type_res = MemoryType::parse(in);
         if (!mem_type_res)
@@ -112,6 +119,13 @@ Expected<Import> ImportBase::parse(ByteCursor& in) {
         const MemoryType& mem_type = *mem_type_res;
 
         return std::make_shared<MemoryImport>(module, name, mem_type);
+    }
+    case GlobalImport::DESC_ID: {
+        Expected<GlobalType> global_type_exp = GlobalType::parse(in);
+        if (!global_type_exp)
+            return Unexpected(PROPAGATE(global_type_exp));
+
+        return std::make_shared<GlobalImport>(module, name, *global_type_exp);
     }
     default:
         return Unexpected(
@@ -360,6 +374,8 @@ Expected<Export> ExportBase::parse(ByteCursor& in) {
     switch (descriptor_type) {
     case static_cast<uint8_t>(DescriptorType::func):
         return std::make_shared<FunctionExport>(name, idx);
+    case std::to_underlying(DescriptorType::global):
+        return std::make_shared<GlobalExport>(name, idx);
     default:
         return Unexpected(ERROR(
             fmt::format("unknown descriptor type: 0x{:X}", descriptor_type)));
@@ -377,7 +393,7 @@ Expected<ExportSection> ExportSection::parse(ByteCursor& in) {
     uint32_t len = static_cast<uint32_t>(*len_res);
 
     std::vector<FunctionExport> func_exports;
-    func_exports.reserve(len);
+    std::vector<GlobalExport> global_exports;
 
     for (uint32_t i = 0; i < len; i++) {
         Expected<Export> export_res = ExportBase::parse(in);
@@ -387,7 +403,9 @@ Expected<ExportSection> ExportSection::parse(ByteCursor& in) {
 
         if (exp->is<FunctionExport>()) {
             func_exports.push_back(exp->as<FunctionExport>());
-        } else {
+        } else if(exp->is<GlobalExport>())
+            global_exports.push_back(exp->as<GlobalExport>());
+        else {
             return Unexpected(ERROR("invalid export object"));
         }
     }

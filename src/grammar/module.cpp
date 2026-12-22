@@ -5,7 +5,6 @@
 
 #include <fmt/format.h>
 
-#include "grammar/dwarf.hpp"
 #include "grammar/module.hpp"
 
 namespace grammar {
@@ -32,7 +31,9 @@ Expected<Module> Module::parse(ByteCursor& in) {
     ElemenSection element_section;
     std::optional<CodeSection> code_section;
     std::optional<DataSection> data_section;
+    
     DebugLineSection debug_line_section;
+    DylinkSection dylink_section;
 
     std::vector<CustomSection> custom_sections;
 
@@ -156,21 +157,26 @@ Expected<Module> Module::parse(ByteCursor& in) {
     }
 
     for (const auto& custom_section : custom_sections) {
-        if (custom_section.getName() != ".debug_line")
-            continue;
-
         std::span<const uint8_t> custom_bytes = custom_section.getBytes();
         ByteCursor custom_in(custom_bytes);
 
-        Expected<DebugLineSection> debug_line_section_exp =
-            DebugLineSection::parse(custom_in);
-        if (!debug_line_section_exp) {
-            fmt::println("[warning] failed to parse debug line section: {}",
-                         debug_line_section_exp.error().toString());
-            continue;
-        }
+        if (custom_section.getName() == DebugLineSection::NAME) {
+            Expected<DebugLineSection> debug_line_section_exp =
+                DebugLineSection::parse(custom_in);
+            if (!debug_line_section_exp) {
+                fmt::println("[warning] failed to parse debug line section: {}",
+                            debug_line_section_exp.error().toString());
+                continue;
+            }
 
-        debug_line_section = std::move(*debug_line_section_exp);
+            debug_line_section = std::move(*debug_line_section_exp);
+        } else if (custom_section.getName() == DylinkSection::NAME) {
+            Expected<DylinkSection> dylink_section_exp = DylinkSection::parse(custom_in);
+            if (!dylink_section_exp)
+                return Unexpected(PROPAGATE(dylink_section_exp));
+
+            dylink_section_exp = std::move(*dylink_section_exp);
+        }
     }
 
     return Module(type_section.value_or(TypeSection()),
@@ -180,7 +186,7 @@ Expected<Module> Module::parse(ByteCursor& in) {
                   std::move(export_section), std::move(start_section),
                   std::move(element_section), std::move(code_section),
                   data_section.value_or(DataSection()),
-                  std::move(debug_line_section), std::move(mbr));
+                  std::move(debug_line_section), std::move(dylink_section), std::move(mbr));
 }
 
 } // namespace grammar

@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "grammar/dwarf.hpp"
+#include "grammar/dylink.hpp"
 #include "sections.hpp"
 #include "util/byte_cursor.hpp"
 
@@ -43,6 +44,7 @@ private:
     std::optional<CodeSection> code_section_;
     DataSection data_section_;
     DebugLineSection debug_line_section_;
+    DylinkSection dylink_section_;
 
     std::unique_ptr<std::pmr::monotonic_buffer_resource> mbr_;
 
@@ -55,6 +57,7 @@ private:
            ElemenSection&& element_section,
            std::optional<CodeSection>&& code_section, DataSection data_section,
            DebugLineSection&& debug_line_section,
+           DylinkSection&& dylink_section,
            std::unique_ptr<std::pmr::monotonic_buffer_resource>&& mbr)
         : type_section_(std::move(type_section)),
           import_section_(std::move(import_section)),
@@ -67,6 +70,7 @@ private:
           code_section_(std::move(code_section)),
           data_section_(std::move(data_section)),
           debug_line_section_(std::move(debug_line_section)),
+          dylink_section_(std::move(dylink_section)),
           mbr_(std::move(mbr)) {}
 };
 

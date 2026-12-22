@@ -105,6 +105,18 @@ private:
     uint32_t type_idx_;
 };
 
+class TableImport : public ImportBase {
+public:
+    static constexpr uint8_t DESC_ID = 0x01;
+
+    TableImport(const Name& module, const Name& name,
+                const TableType& table_type)
+        : ImportBase(DESC_ID, module, name), table_type_(table_type) {}
+
+private:
+    TableType table_type_;
+};
+
 class MemoryImport : public ImportBase {
 public:
     static constexpr uint8_t DESC_ID = 0x02;
@@ -118,6 +130,18 @@ public:
 
 private:
     MemoryType mem_type_;
+};
+
+class GlobalImport : public ImportBase {
+public:
+    static constexpr uint8_t DESC_ID = 0x03;
+
+    GlobalImport(const Name& module, const Name& name,
+                 const GlobalType& global_type)
+        : ImportBase(DESC_ID, module, name), global_type_(global_type) {}
+
+private:
+    GlobalType global_type_;
 };
 
 class ImportSection {
@@ -269,6 +293,19 @@ private:
     friend class ExportBase;
 };
 
+class GlobalExport : public ExportBase {
+public:
+    GlobalExport(const Name& name, uint32_t idx)
+        : ExportBase(name, DescriptorType::global, idx) {}
+
+    std::string toString() const;
+
+private:
+    static constexpr DescriptorType TYPE = DescriptorType::global;
+
+    friend class ExportBase;
+};
+
 class ExportSection {
 public:
     static constexpr uint8_t ID = 0x07;
@@ -283,6 +320,7 @@ public:
 
 private:
     std::vector<FunctionExport> func_exports_;
+    std::vector<GlobalExport> global_exports_;
 
     ExportSection(std::vector<FunctionExport>&& func_exports)
         : func_exports_(std::move(func_exports)) {}

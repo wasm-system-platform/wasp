@@ -26,6 +26,7 @@ sp_sources = files(
     'src/grammar/types.cpp',
     'src/grammar/values.cpp',
     'src/grammar/dwarf.cpp',
+    'src/grammar/dylink.cpp',
     'src/runtime/instance.cpp',
     'src/runtime/operations/builder.cpp',
     'src/runtime/operations/operations.cpp',

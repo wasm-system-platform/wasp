@@ -6,6 +6,8 @@
 
 class DebugLineSection {
 public:
+    static constexpr const char* NAME = ".debug_line";
+
     struct Segment {
         size_t start_addr;
         size_t end_addr;
