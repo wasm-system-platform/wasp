@@ -31,6 +31,7 @@ public:
     const DebugLineSection& getDebugLineSection() const {
         return debug_line_section_;
     }
+    const DylinkSection& getDylinkSection() const { return dylink_section_; }
 
 private:
     TypeSection type_section_;

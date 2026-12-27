@@ -176,7 +176,7 @@ Expected<Module> Module::parse(ByteCursor& in) {
             if (!dylink_section_exp)
                 return Unexpected(PROPAGATE(dylink_section_exp));
 
-            dylink_section_exp = std::move(*dylink_section_exp);
+            dylink_section = std::move(*dylink_section_exp);
         }
     }
 
