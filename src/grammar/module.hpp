@@ -70,8 +70,7 @@ private:
           code_section_(std::move(code_section)),
           data_section_(std::move(data_section)),
           debug_line_section_(std::move(debug_line_section)),
-          dylink_section_(std::move(dylink_section)),
-          mbr_(std::move(mbr)) {}
+          dylink_section_(std::move(dylink_section)), mbr_(std::move(mbr)) {}
 };
 
 } // namespace grammar

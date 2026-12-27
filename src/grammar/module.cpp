@@ -31,7 +31,7 @@ Expected<Module> Module::parse(ByteCursor& in) {
     ElemenSection element_section;
     std::optional<CodeSection> code_section;
     std::optional<DataSection> data_section;
-    
+
     DebugLineSection debug_line_section;
     DylinkSection dylink_section;
 
@@ -165,13 +165,14 @@ Expected<Module> Module::parse(ByteCursor& in) {
                 DebugLineSection::parse(custom_in);
             if (!debug_line_section_exp) {
                 fmt::println("[warning] failed to parse debug line section: {}",
-                            debug_line_section_exp.error().toString());
+                             debug_line_section_exp.error().toString());
                 continue;
             }
 
             debug_line_section = std::move(*debug_line_section_exp);
         } else if (custom_section.getName() == DylinkSection::NAME) {
-            Expected<DylinkSection> dylink_section_exp = DylinkSection::parse(custom_in);
+            Expected<DylinkSection> dylink_section_exp =
+                DylinkSection::parse(custom_in);
             if (!dylink_section_exp)
                 return Unexpected(PROPAGATE(dylink_section_exp));
 
@@ -179,14 +180,14 @@ Expected<Module> Module::parse(ByteCursor& in) {
         }
     }
 
-    return Module(type_section.value_or(TypeSection()),
-                  import_section.value_or(ImportSection()),
-                  std::move(func_section), std::move(table_section),
-                  global_section.value_or(GlobalSection()),
-                  std::move(export_section), std::move(start_section),
-                  std::move(element_section), std::move(code_section),
-                  data_section.value_or(DataSection()),
-                  std::move(debug_line_section), std::move(dylink_section), std::move(mbr));
+    return Module(
+        type_section.value_or(TypeSection()),
+        import_section.value_or(ImportSection()), std::move(func_section),
+        std::move(table_section), global_section.value_or(GlobalSection()),
+        std::move(export_section), std::move(start_section),
+        std::move(element_section), std::move(code_section),
+        data_section.value_or(DataSection()), std::move(debug_line_section),
+        std::move(dylink_section), std::move(mbr));
 }
 
 } // namespace grammar

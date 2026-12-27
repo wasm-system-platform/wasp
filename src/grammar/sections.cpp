@@ -403,7 +403,7 @@ Expected<ExportSection> ExportSection::parse(ByteCursor& in) {
 
         if (exp->is<FunctionExport>()) {
             func_exports.push_back(exp->as<FunctionExport>());
-        } else if(exp->is<GlobalExport>())
+        } else if (exp->is<GlobalExport>())
             global_exports.push_back(exp->as<GlobalExport>());
         else {
             return Unexpected(ERROR("invalid export object"));
