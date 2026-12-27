@@ -208,6 +208,76 @@ TEST(ProgramInstructions, BranchNotTakenUsesBranchIf) {
     EXPECT_TRUE(found_branch_if) << "branch_br_if_not_taken.wasm lacks br_if";
 }
 
+TEST(DylinkSectionParser, ParsesLibraryFixture) {
+    const std::vector<std::uint8_t> bytes = readWasmFile("libminc.so");
+    ASSERT_FALSE(bytes.empty()) << "failed to read libminc.so";
+
+    ByteCursor cursor(bytes);
+    Expected<grammar::Module> module = grammar::Module::parse(cursor);
+    ASSERT_TRUE(module) << module.error().toString();
+
+    const grammar::DylinkSection& dylink = module->getDylinkSection();
+    ASSERT_TRUE(dylink.hasMemoryInfo());
+    EXPECT_FALSE(dylink.hasNeeded());
+
+    const grammar::DylinkMemoryInfo& memory_info = dylink.getMemoryInfo();
+    EXPECT_EQ(memory_info.getMemorySize(), 4u);
+    EXPECT_EQ(memory_info.getMemoryAlignment(), 2u);
+    EXPECT_EQ(memory_info.getTableSize(), 0u);
+    EXPECT_EQ(memory_info.getTableAlignment(), 0u);
+}
+
+TEST(DylinkSectionParser, ParsesExecutableFixture) {
+    const std::vector<std::uint8_t> bytes = readWasmFile("dynamic_exec.wasm");
+    ASSERT_FALSE(bytes.empty()) << "failed to read dynamic_exec.wasm";
+
+    ByteCursor cursor(bytes);
+    Expected<grammar::Module> module = grammar::Module::parse(cursor);
+    ASSERT_TRUE(module) << module.error().toString();
+
+    const grammar::DylinkSection& dylink = module->getDylinkSection();
+    ASSERT_TRUE(dylink.hasMemoryInfo());
+    ASSERT_TRUE(dylink.hasNeeded());
+
+    const grammar::DylinkMemoryInfo& memory_info = dylink.getMemoryInfo();
+    EXPECT_EQ(memory_info.getMemorySize(), 0u);
+    EXPECT_EQ(memory_info.getMemoryAlignment(), 4u);
+    EXPECT_EQ(memory_info.getTableSize(), 1u);
+    EXPECT_EQ(memory_info.getTableAlignment(), 0u);
+
+    const grammar::DylinkNeeded& needed = dylink.getNeeded();
+    ASSERT_EQ(needed.getNeeded().size(), 1u);
+    EXPECT_EQ(needed.getNeeded()[0].value(), "libminc.so");
+}
+
+TEST(DylinkSectionParser, RejectsInvalidSubsectionLengths) {
+    const std::vector<std::vector<std::uint8_t>> malformed_sections = {
+        // Memory info payload shorter than four u32 values.
+        {0x01, 0x03, 0x00, 0x00, 0x00},
+        // Memory info payload has trailing bytes.
+        {0x01, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00},
+        // Subsection length exceeds the remaining section bytes.
+        {0x01, 0x05, 0x00, 0x00, 0x00, 0x00},
+        // Needed count is larger than the subsection payload.
+        {0x02, 0x05, 0xff, 0xff, 0xff, 0xff, 0x0f},
+        // Needed payload has trailing bytes after its entries.
+        {0x02, 0x02, 0x00, 0x00},
+        // Needed name is truncated within the subsection payload.
+        {0x02, 0x04, 0x01, 0x05, 'a', 'b'},
+        // Missing subsection length.
+        {0x01},
+        // Unknown subsection id.
+        {0x03, 0x00},
+    };
+
+    for (const std::vector<std::uint8_t>& bytes : malformed_sections) {
+        ByteCursor cursor(bytes);
+        Expected<grammar::DylinkSection> dylink =
+            grammar::DylinkSection::parse(cursor);
+        EXPECT_FALSE(dylink);
+    }
+}
+
 TEST(ProgramTraps, UnreachableTerminatesExecution) {
     const ProgramSpec spec{"unreachable", "unreachable.wasm", nullptr};
 
